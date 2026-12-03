@@ -14,7 +14,6 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import TreeDeciduous from '@lucide/svelte/icons/tree-deciduous';
 	import Plus from '@lucide/svelte/icons/plus';
-	import FolderOpen from '@lucide/svelte/icons/folder-open';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
 	import HeroVisual from '#lib/components/landing/HeroVisual.svelte';
@@ -24,8 +23,6 @@
 	import { fullName } from '#lib/model/names.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { attachRemoteTree, createRemoteTree, discoverRemoteTrees, syncTree, type RemoteTreeInfo } from '#lib/sync/engine.js';
-	import { folderIdFromLink } from '#lib/drive/drive.js';
-	import { openPicker } from '#lib/drive/picker.js';
 	import { relativeTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { createDemoTree } from '#lib/demo/demo.js';
@@ -60,9 +57,7 @@
 	});
 
 	let createOpen = $state(false);
-	let openShared = $state(false);
 	let name = $state('');
-	let link = $state('');
 	let busy = $state(false);
 	let remote = $state<RemoteTreeInfo[] | null>(null);
 	let loadingRemote = $state(false);
@@ -139,7 +134,6 @@
 		busy = true;
 		try {
 			const t = await attachRemoteTree(folderId);
-			openShared = false;
 			await goto(`/t/${t.id}`);
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : '';
@@ -162,11 +156,6 @@
 		} finally {
 			demoBusy = false;
 		}
-	}
-
-	async function pick() {
-		const id = await openPicker().catch(() => null);
-		if (id) await attach(id);
 	}
 
 	const roleLabel = (r: Tree['role']) => ({ owner: m.role_owner(), writer: m.role_writer(), reader: m.role_reader(), local: m.role_local() })[r];
@@ -206,9 +195,6 @@
 				<p class="text-sm text-muted-foreground">{auth.user ? m.signed_in_as({ email: auth.user.email }) : m.local_mode_note()}</p>
 			</div>
 			<div class="flex flex-wrap gap-2">
-				{#if auth.status === 'signed-in'}
-					<Button variant="outline" onclick={() => (openShared = true)}><FolderOpen />{m.open_shared_tree()}</Button>
-				{/if}
 				<Button onclick={() => (createOpen = true)}><Plus />{m.new_tree()}</Button>
 			</div>
 		</div>
@@ -310,34 +296,5 @@
 				<Button type="submit" disabled={busy || !name.trim()}>{busy ? m.creating() : m.create()}</Button>
 			</Dialog.Footer>
 		</form>
-	</Dialog.Content>
-</Dialog.Root>
-
-<Dialog.Root bind:open={openShared}>
-	<Dialog.Content class="sm:max-w-md">
-		<Dialog.Header>
-			<Dialog.Title>{m.open_shared_tree()}</Dialog.Title>
-			<Dialog.Description>{m.open_shared_desc()}</Dialog.Description>
-		</Dialog.Header>
-		<div class="space-y-4">
-			{#if auth.config.apiKey && auth.config.appId}
-				<Button class="w-full" variant="outline" disabled={busy} onclick={pick}><FolderOpen />{m.pick_from_drive()}</Button>
-			{/if}
-			<form
-				class="space-y-2"
-				onsubmit={(e) => {
-					e.preventDefault();
-					const id = folderIdFromLink(link);
-					if (id) void attach(id);
-					else toast.error(m.invalid_link());
-				}}
-			>
-				<Field.Field>
-					<Field.Label for="share-link">{m.folder_link()}</Field.Label>
-					<Input id="share-link" type="url" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="go" bind:value={link} placeholder="https://drive.google.com/drive/folders/…" />
-				</Field.Field>
-				<Button type="submit" class="w-full" disabled={busy || !link.trim()}>{m.open()}</Button>
-			</form>
-		</div>
 	</Dialog.Content>
 </Dialog.Root>
