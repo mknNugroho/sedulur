@@ -50,7 +50,7 @@
 		draft = structuredClone(base);
 		nick = [...(base.nickname ?? [])];
 		tags = [...(base.tags ?? [])];
-		more = !!(person && (person.bio || person.clan || person.tags?.length || person.contacts?.phone));
+		more = !!(person && (person.bio || person.clan || person.tags?.length || person.contacts?.phone || person.birthOrder));
 	});
 
 	const duplicates = $derived.by(() => {
@@ -81,6 +81,8 @@
 		const c = Object.fromEntries(Object.entries(out.contacts ?? {}).filter(([, v]) => v?.trim()));
 		out.contacts = Object.keys(c).length ? c : undefined;
 		if (out.clan && !out.clan.name?.trim()) out.clan = undefined;
+		const bo = Number(out.birthOrder);
+		out.birthOrder = Number.isInteger(bo) && bo > 0 ? bo : undefined;
 		out.bio = out.bio?.trim() || undefined;
 		for (const k of Object.keys(out) as (keyof Person)[]) if (out[k] === undefined) delete out[k];
 		return out;
@@ -201,6 +203,22 @@
 							<Input id="pf-clan" value={draft.clan?.name ?? ''} disabled={!draft.clan} oninput={(e) => draft.clan && (draft.clan.name = e.currentTarget.value)} placeholder="Siregar, Piliang…" autocapitalize="words" autocomplete="off" />
 						</Field.Field>
 					</div>
+					<Field.Field class="max-w-36">
+						<Field.Label for="pf-birth-order">{m.birth_order()}</Field.Label>
+						<Input
+							id="pf-birth-order"
+							type="number"
+							min={1}
+							max={99}
+							inputmode="numeric"
+							placeholder="1, 2, 3…"
+							value={draft.birthOrder ?? ''}
+							oninput={(e) => {
+								const v = e.currentTarget.valueAsNumber;
+								draft.birthOrder = Number.isFinite(v) && v > 0 ? Math.trunc(v) : undefined;
+							}}
+						/>
+					</Field.Field>
 					<Field.Field>
 						<Field.Label for="pf-bio">{m.biography()}</Field.Label>
 						<Textarea id="pf-bio" rows={5} bind:value={draft.bio} placeholder={m.bio_ph()} />

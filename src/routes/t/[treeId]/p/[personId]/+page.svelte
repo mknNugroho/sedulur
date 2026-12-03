@@ -246,6 +246,7 @@
 					{#if lifeSpan(p)}<span>{lifeSpan(p)}</span>{/if}
 					{#if age(p) !== null}<span>· {p.living ? m.age_years({ n: age(p)! }) : m.died_at_age({ n: age(p)! })}</span>{/if}
 					{#if p.clan}<Badge variant="secondary">{p.clan.system === 'other' ? '' : p.clan.system === 'marga' ? 'Marga ' : 'Suku '}{p.clan.name}</Badge>{/if}
+					{#if p.birthOrder}<Badge variant="outline">{m.birth_order()} {p.birthOrder}</Badge>{/if}
 					{#if !p.living}<Badge variant="secondary">{deceasedLabel(p.sex)}</Badge>{/if}
 					{#if p.privacy === 'private'}<Badge variant="outline"><Lock class="size-3" />{m.private_badge()}</Badge>{/if}
 					{#if home === p.id}<Badge><Star class="size-3" />{m.home_person()}</Badge>{/if}
