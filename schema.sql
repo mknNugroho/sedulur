@@ -119,3 +119,9 @@ CREATE TABLE IF NOT EXISTS public_shares (
 );
 
 CREATE INDEX IF NOT EXISTS idx_public_shares_tree ON public_shares (tree_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+	key TEXT PRIMARY KEY,
+	value TEXT NOT NULL,
+	updated_at INTEGER NOT NULL
+);

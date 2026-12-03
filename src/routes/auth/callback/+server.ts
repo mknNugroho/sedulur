@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { ensureUser, getDb, mergeUserAccount } from '#lib/server/db.js';
+import { notifyNewPendingUser } from '#lib/server/wa.js';
 import { OAUTH_COOKIE, SESSION_COOKIE, cookieOptions, decodeJwtPayload, requireAuthEnv, safeRedirectPath, seal, unseal, type Session } from '#lib/server/session.js';
 
 type TokenResponse = { access_token: string; expires_in: number; refresh_token?: string; id_token?: string; scope: string };
@@ -74,8 +75,14 @@ export const GET: RequestHandler = async (event) => {
 				linkedPhone = fromUser?.phone ?? undefined;
 			}
 		} else {
+			const wasNew = !(await db.prepare('SELECT 1 FROM users WHERE email = ?').bind(googleEmail).first());
 			const u = await ensureUser(db, env.SUPERADMIN_EMAIL, { email: googleEmail, name: claims!.name, picture: claims!.picture, provider: 'google' }, true);
 			linkedPhone = u.phone ?? undefined;
+			if (wasNew && u.status === 'pending') {
+				const task = notifyNewPendingUser(db, env.WA_GATEWAY_URL, env.WA_GATEWAY_TOKEN, u, url.origin);
+				if (event.platform?.ctx?.waitUntil) event.platform.ctx.waitUntil(task);
+				else void task;
+			}
 		}
 	} catch {
 		// D1 might be unavailable in local dev without bindings; /api/token will still ensureUser when available

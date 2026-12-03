@@ -6,6 +6,8 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
 	import DonutChart from '#lib/components/app/DonutChart.svelte';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -15,6 +17,7 @@
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
 	import TreeDeciduous from '@lucide/svelte/icons/tree-deciduous';
 	import UserRound from '@lucide/svelte/icons/user-round';
+	import Bell from '@lucide/svelte/icons/bell';
 	import { toast } from 'svelte-sonner';
 	import { auth, type UserRole, type UserStatus } from '#lib/stores/auth.svelte.js';
 	import { relativeTime, sexLabel } from '#lib/format.js';
@@ -84,12 +87,23 @@
 
 	type Filter = 'all' | 'pending' | 'approved' | 'blocked';
 	type PeopleFilter = 'all' | 'living' | 'deceased';
-	type Tab = 'overview' | 'users' | 'trees' | 'people' | 'otp';
+	type Tab = 'overview' | 'users' | 'trees' | 'people' | 'otp' | 'notify';
+
+	type NotifySettings = {
+		newUser: boolean;
+		newSuggestion: boolean;
+		reminders: boolean;
+		adminPhone: string;
+		lastReminderDate?: string;
+	};
 
 	let tab = $state<Tab>('overview');
 	let users = $state<AdminUser[] | null>(null);
 	let otpLogs = $state<OtpLog[] | null>(null);
 	let insights = $state<Insights | null>(null);
+	let notify = $state<NotifySettings | null>(null);
+	let savingNotify = $state(false);
+	let sendingReminders = $state(false);
 	let stats = $state({ trees: 0, members: 0 });
 	let loading = $state(false);
 	let busyEmail = $state<string | null>(null);
@@ -103,10 +117,11 @@
 		if (!auth.isSuperadmin) return;
 		loading = true;
 		try {
-			const [usersRes, otpRes, insRes] = await Promise.all([
+			const [usersRes, otpRes, insRes, notRes] = await Promise.all([
 				fetch('/api/admin/users'),
 				fetch('/api/admin/otp-logs'),
-				fetch('/api/admin/insights')
+				fetch('/api/admin/insights'),
+				fetch('/api/admin/notifications')
 			]);
 			if (!usersRes.ok) throw new Error(`${usersRes.status}`);
 			const data = (await usersRes.json()) as { users: AdminUser[]; stats: { trees: number; members: number } };
@@ -120,6 +135,9 @@
 			}
 			if (insRes.ok) {
 				insights = (await insRes.json()) as Insights;
+			}
+			if (notRes.ok) {
+				notify = (await notRes.json()) as NotifySettings;
 			}
 		} catch {
 			toast.error(m.load_failed());
@@ -151,6 +169,52 @@
 			toast.error(m.load_failed());
 		} finally {
 			busyEmail = null;
+		}
+	}
+
+	async function updateNotify(patch: Partial<NotifySettings>) {
+		if (!notify) return;
+		const next = { ...notify, ...patch };
+		notify = next;
+		savingNotify = true;
+		try {
+			const res = await fetch('/api/admin/notifications', {
+				method: 'PATCH',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(patch)
+			});
+			if (!res.ok) {
+				toast.error(m.otp_phone_invalid());
+				return;
+			}
+			toast.success(m.saved());
+		} catch {
+			toast.error(m.load_failed());
+		} finally {
+			savingNotify = false;
+		}
+	}
+
+	async function sendRemindersNow() {
+		sendingReminders = true;
+		try {
+			const res = await fetch('/api/admin/notifications/reminders', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ force: true })
+			});
+			const data = (await res.json().catch(() => ({}))) as { sent?: boolean; count?: number };
+			if (!res.ok) {
+				toast.error(m.load_failed());
+				return;
+			}
+			if (!data.count) toast.info(m.wa_notify_none_today());
+			else if (data.sent) toast.success(m.wa_notify_sent_ok({ n: data.count }));
+			else toast.error(m.load_failed());
+		} catch {
+			toast.error(m.load_failed());
+		} finally {
+			sendingReminders = false;
 		}
 	}
 
@@ -289,6 +353,9 @@
 			</Button>
 			<Button size="sm" variant={tab === 'otp' ? 'default' : 'ghost'} onclick={() => (tab = 'otp')}>
 				<MessageCircle />{m.admin_tab_otp()}
+			</Button>
+			<Button size="sm" variant={tab === 'notify' ? 'default' : 'ghost'} onclick={() => (tab = 'notify')}>
+				<Bell />{m.admin_tab_wa_notify()}
 			</Button>
 		</div>
 
@@ -553,36 +620,116 @@
 					{/each}
 				</div>
 			{/if}
-		{:else if otpLogs === null || loading}
+		{:else if tab === 'otp'}
+			{#if otpLogs === null || loading}
+				<div class="grid place-items-center py-16"><Spinner /></div>
+			{:else if !otpLogs.length}
+				<Empty.Root class="border">
+					<Empty.Header>
+						<Empty.Media variant="icon"><MessageCircle /></Empty.Media>
+						<Empty.Title>{m.otp_logs_empty()}</Empty.Title>
+					</Empty.Header>
+				</Empty.Root>
+			{:else}
+				<Card.Root>
+					<div class="divide-y">
+						{#each otpLogs as log (log.id)}
+							<div class="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+								<div class="min-w-0 space-y-0.5">
+									<div class="flex flex-wrap items-center gap-2 text-sm">
+										<span class="font-medium tabular-nums">{log.phone}</span>
+										<code class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold tracking-wider">{log.code}</code>
+									</div>
+									{#if log.status === 'failed' && log.providerResponse}
+										<p class="truncate text-xs text-destructive">{log.providerResponse}</p>
+									{/if}
+								</div>
+								<div class="flex shrink-0 items-center gap-2.5">
+									<Badge variant={otpVariant(log.status)}>{otpLabel[log.status]()}</Badge>
+									<span class="text-xs whitespace-nowrap text-muted-foreground">{relativeTime(log.createdAt)}</span>
+								</div>
+							</div>
+						{/each}
+					</div>
+				</Card.Root>
+			{/if}
+		{:else if tab === 'notify'}
+		{#if !notify || loading}
 			<div class="grid place-items-center py-16"><Spinner /></div>
-		{:else if !otpLogs.length}
-			<Empty.Root class="border">
-				<Empty.Header>
-					<Empty.Media variant="icon"><MessageCircle /></Empty.Media>
-					<Empty.Title>{m.otp_logs_empty()}</Empty.Title>
-				</Empty.Header>
-			</Empty.Root>
 		{:else}
 			<Card.Root>
-				<div class="divide-y">
-					{#each otpLogs as log (log.id)}
-						<div class="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-							<div class="min-w-0 space-y-0.5">
-								<div class="flex flex-wrap items-center gap-2 text-sm">
-									<span class="font-medium tabular-nums">{log.phone}</span>
-									<code class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold tracking-wider">{log.code}</code>
-								</div>
-								{#if log.status === 'failed' && log.providerResponse}
-									<p class="truncate text-xs text-destructive">{log.providerResponse}</p>
-								{/if}
+				<Card.Header>
+					<Card.Title class="flex items-center gap-2"><Bell class="size-4" />{m.admin_tab_wa_notify()}</Card.Title>
+					<Card.Description>{m.wa_notify_desc()}</Card.Description>
+				</Card.Header>
+				<Card.Content class="space-y-6">
+					<form
+						onsubmit={(e) => {
+							e.preventDefault();
+							if (notify) void updateNotify({ adminPhone: notify.adminPhone });
+						}}
+						class="space-y-2"
+					>
+						<Field.Field>
+							<Field.Label for="notify-admin-phone">{m.wa_notify_admin_phone()}</Field.Label>
+							<div class="flex flex-wrap gap-2">
+								<Input
+									id="notify-admin-phone"
+									type="tel"
+									inputmode="tel"
+									class="max-w-xs"
+									placeholder={m.otp_phone_ph()}
+									bind:value={notify.adminPhone}
+								/>
+								<Button type="submit" size="sm" variant="outline" disabled={savingNotify}>{m.save()}</Button>
 							</div>
-							<div class="flex shrink-0 items-center gap-2.5">
-								<Badge variant={otpVariant(log.status)}>{otpLabel[log.status]()}</Badge>
-								<span class="text-xs whitespace-nowrap text-muted-foreground">{relativeTime(log.createdAt)}</span>
+							<Field.Description>{m.wa_notify_admin_phone_help()}</Field.Description>
+						</Field.Field>
+					</form>
+
+					<div class="divide-y rounded-lg border">
+						<div class="flex items-center justify-between gap-4 p-4">
+							<div class="space-y-0.5">
+								<p class="text-sm font-medium">{m.wa_notify_new_user()}</p>
+								<p class="text-xs text-muted-foreground">{m.wa_notify_new_user_desc()}</p>
+							</div>
+							<Switch
+								checked={notify.newUser}
+								disabled={savingNotify}
+								onCheckedChange={(v) => void updateNotify({ newUser: v })}
+							/>
+						</div>
+
+						<div class="flex items-center justify-between gap-4 p-4">
+							<div class="space-y-0.5">
+								<p class="text-sm font-medium">{m.wa_notify_new_sugg()}</p>
+								<p class="text-xs text-muted-foreground">{m.wa_notify_new_sugg_desc()}</p>
+							</div>
+							<Switch
+								checked={notify.newSuggestion}
+								disabled={savingNotify}
+								onCheckedChange={(v) => void updateNotify({ newSuggestion: v })}
+							/>
+						</div>
+
+						<div class="flex flex-wrap items-center justify-between gap-4 p-4">
+							<div class="min-w-0 flex-1 space-y-0.5">
+								<p class="text-sm font-medium">{m.wa_notify_reminders()}</p>
+								<p class="text-xs text-muted-foreground">{m.wa_notify_reminders_desc()}</p>
+							</div>
+							<div class="flex items-center gap-3">
+								<Button size="sm" variant="outline" disabled={sendingReminders} onclick={sendRemindersNow}>
+									{m.wa_notify_send_now()}
+								</Button>
+								<Switch
+									checked={notify.reminders}
+									disabled={savingNotify}
+									onCheckedChange={(v) => void updateNotify({ reminders: v })}
+								/>
 							</div>
 						</div>
-					{/each}
-				</div>
+					</div>
+				</Card.Content>
 			</Card.Root>
 		{/if}
 	{/if}

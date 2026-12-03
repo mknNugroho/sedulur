@@ -106,7 +106,12 @@ const SCHEMA_STATEMENTS = [
 		revoked_at INTEGER,
 		created_at INTEGER NOT NULL
 	)`,
-	`CREATE INDEX IF NOT EXISTS idx_public_shares_tree ON public_shares (tree_id, created_at DESC)`
+	`CREATE INDEX IF NOT EXISTS idx_public_shares_tree ON public_shares (tree_id, created_at DESC)`,
+	`CREATE TABLE IF NOT EXISTS app_settings (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL,
+		updated_at INTEGER NOT NULL
+	)`
 ];
 
 let schemaReady: Promise<void> | null = null;
@@ -297,6 +302,26 @@ export async function requireAuth(event: RequestEvent, checkCsrf = false): Promi
 		error(403, 'account_not_approved');
 	}
 	return res;
+}
+
+export async function getAppSettings(db: D1Database, keys: string[]): Promise<Record<string, string>> {
+	if (!keys.length) return {};
+	const placeholders = keys.map(() => '?').join(',');
+	const { results } = await db
+		.prepare(`SELECT key, value FROM app_settings WHERE key IN (${placeholders})`)
+		.bind(...keys)
+		.all<{ key: string; value: string }>();
+	return Object.fromEntries(results.map((r) => [r.key, r.value]));
+}
+
+export async function setAppSettings(db: D1Database, patch: Record<string, string>): Promise<void> {
+	const now = Date.now();
+	const stmts = Object.entries(patch).map(([k, v]) =>
+		db
+			.prepare('INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
+			.bind(k, v, now)
+	);
+	if (stmts.length) await db.batch(stmts);
 }
 
 export async function requireSuperadmin(event: RequestEvent, checkCsrf = false): Promise<{ session: Session; db: D1Database; user: UserRow }> {

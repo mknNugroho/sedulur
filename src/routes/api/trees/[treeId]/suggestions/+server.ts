@@ -1,6 +1,8 @@
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { requireAuth, requireRole } from '#lib/server/db.js';
+import { getEnv } from '#lib/server/session.js';
+import { notifyNewSuggestion } from '#lib/server/wa.js';
 import { isSafeKey, isValidOp } from '#lib/db/ops.js';
 import type { Op, Patch } from '#lib/db/db.js';
 
@@ -95,6 +97,19 @@ export const POST: RequestHandler = async (event) => {
 		)
 		.bind(id, treeId, author, session.name ?? null, message, JSON.stringify(ops), createdAt)
 		.run();
+
+	const env = getEnv(event);
+	const task = notifyNewSuggestion(
+		db,
+		env.WA_GATEWAY_URL,
+		env.WA_GATEWAY_TOKEN,
+		treeId,
+		session.name ?? session.phone ?? author,
+		message,
+		event.url.origin
+	);
+	if (event.platform?.ctx?.waitUntil) event.platform.ctx.waitUntil(task);
+	else void task;
 
 	return json({ ok: true });
 };

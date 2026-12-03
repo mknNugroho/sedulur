@@ -2,7 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { ensureUser, getDb } from '#lib/server/db.js';
 import { SESSION_COOKIE, cookieOptions, getEnv, isSameOriginRequest, seal, type Session } from '#lib/server/session.js';
-import { hashIp, normalizePhone } from '#lib/server/wa.js';
+import { hashIp, normalizePhone, notifyNewPendingUser } from '#lib/server/wa.js';
 
 const MAX_ATTEMPTS = 5;
 
@@ -62,7 +62,13 @@ export const POST: RequestHandler = async (event) => {
 		phone,
 		provider: 'wa'
 	};
+	const wasNew = !existingByPhone && !(await db.prepare('SELECT 1 FROM users WHERE email = ?').bind(userKey).first());
 	const dbUser = await ensureUser(db, env.SUPERADMIN_EMAIL, session, true);
+	if (wasNew && dbUser.status === 'pending') {
+		const task = notifyNewPendingUser(db, env.WA_GATEWAY_URL, env.WA_GATEWAY_TOKEN, dbUser, event.url.origin);
+		if (event.platform?.ctx?.waitUntil) event.platform.ctx.waitUntil(task);
+		else void task;
+	}
 	const sealedSession: Session = {
 		email: dbUser.email,
 		name: dbUser.name ?? session.name,
