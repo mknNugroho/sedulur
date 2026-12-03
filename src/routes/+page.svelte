@@ -93,7 +93,13 @@
 	async function loadRemote() {
 		loadingRemote = true;
 		try {
-			remote = await discoverRemoteTrees();
+			const list = await discoverRemoteTrees();
+			remote = list;
+			for (const r of list) {
+				if (!(await db.trees.get(r.folderId))) {
+					await attachRemoteTree(r.folderId).catch(() => undefined);
+				}
+			}
 		} catch {
 			remote = [];
 		} finally {
@@ -101,7 +107,7 @@
 		}
 	}
 
-	const notAdded = $derived((remote ?? []).filter((r) => !trees.some((t) => t.driveFolderId === r.folderId)));
+	const notAdded = $derived((remote ?? []).filter((r) => !trees.some((t) => t.id === r.folderId)));
 
 	async function create(e: SubmitEvent) {
 		e.preventDefault();

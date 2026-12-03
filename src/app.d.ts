@@ -7,6 +7,8 @@ declare global {
 				GOOGLE_APP_ID?: string;
 				GOOGLE_API_KEY?: string;
 				SESSION_SECRET?: string;
+				DB?: D1Database;
+				MEDIA?: R2Bucket;
 			};
 			ctx: ExecutionContext;
 			caches: CacheStorage & { default: Cache };

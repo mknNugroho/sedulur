@@ -30,8 +30,6 @@ export const GET: RequestHandler = async (event) => {
 	if (!res.ok) fail('token_exchange');
 	const tok = (await res.json()) as TokenResponse;
 	if (!tok.refresh_token) fail('no_refresh_token');
-	const scopes = (tok.scope ?? '').split(/\s+/);
-	if (!scopes.includes('https://www.googleapis.com/auth/drive.file')) fail('drive_scope_denied');
 
 	const claims = tok.id_token ? decodeJwtPayload<{ email: string; aud?: string; name?: string; picture?: string }>(tok.id_token) : null;
 	if (!claims?.email || (claims.aud && claims.aud !== env.GOOGLE_CLIENT_ID)) fail('no_email');

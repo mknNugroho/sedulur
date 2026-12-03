@@ -1,7 +1,6 @@
 import { db } from '#lib/db/db.js';
 import { commit } from '#lib/db/ops.js';
 import type { Media, Tree } from '#lib/model/types.js';
-import * as drive from '#lib/drive/drive.js';
 
 const urlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
@@ -53,11 +52,13 @@ export async function mediaUrl(treeId: string, m: Media | undefined, variant: Va
 		p = (async () => {
 			const cached = await db.mediaCache.get(k);
 			let blob = cached?.blob;
-			const fileId = variant === 'thumb' ? (m.thumbDriveFileId ?? m.driveFileId) : m.driveFileId;
-			if (!blob && fileId) {
+			if (!blob && m.driveFileId === 'r2') {
 				try {
-					blob = await drive.readBlob(fileId);
-					await db.mediaCache.put({ key: k, blob, at: Date.now() });
+					const res = await fetch(`/api/trees/${encodeURIComponent(treeId)}/media/${encodeURIComponent(m.id)}?variant=${variant}`);
+					if (res.ok) {
+						blob = await res.blob();
+						await db.mediaCache.put({ key: k, blob, at: Date.now() });
+					}
 				} catch {
 					return null;
 				}
@@ -78,7 +79,7 @@ function onMeteredConnection(): boolean {
 }
 
 export async function uploadPendingMedia(tree: Tree, wifiOnly: boolean): Promise<number> {
-	if (!tree.mediaFolderId || tree.role === 'reader' || tree.role === 'local') return 0;
+	if (tree.role === 'reader' || tree.role === 'local') return 0;
 	if (wifiOnly && onMeteredConnection()) return 0;
 	const rows = await db.entities.where('[treeId+kind]').equals([tree.id, 'media']).toArray();
 	let n = 0;
@@ -88,15 +89,26 @@ export async function uploadPendingMedia(tree: Tree, wifiOnly: boolean): Promise
 		const full = await db.mediaCache.get(key(tree.id, m.id, 'full'));
 		const thumb = await db.mediaCache.get(key(tree.id, m.id, 'thumb'));
 		if (!full) continue;
-		const ext = full.blob.type === 'image/webp' ? 'webp' : 'jpg';
-		const f = await drive.createFile(tree.mediaFolderId, `${m.id}.${ext}`, full.blob, full.blob.type);
-		const t = thumb ? await drive.createFile(tree.mediaFolderId, `${m.id}.thumb.${ext}`, thumb.blob, thumb.blob.type) : undefined;
-		await commit(tree.id, [{ kind: 'media', id: m.id, patch: { driveFileId: f.id, ...(t ? { thumbDriveFileId: t.id } : {}) } }]);
+		const fullRes = await fetch(`/api/trees/${encodeURIComponent(tree.id)}/media/${encodeURIComponent(m.id)}`, {
+			method: 'PUT',
+			headers: { 'content-type': full.blob.type || 'image/webp' },
+			body: full.blob
+		});
+		if (fullRes.status === 501) break;
+		if (!fullRes.ok) continue;
+		if (thumb) {
+			await fetch(`/api/trees/${encodeURIComponent(tree.id)}/media/${encodeURIComponent(m.id)}?variant=thumb`, {
+				method: 'PUT',
+				headers: { 'content-type': thumb.blob.type || 'image/webp' },
+				body: thumb.blob
+			});
+		}
+		await commit(tree.id, [{ kind: 'media', id: m.id, patch: { driveFileId: 'r2', thumbDriveFileId: 'r2' } }]);
 		n++;
 	}
 	return n;
 }
 
-export async function deleteMediaFiles(m: Media) {
-	for (const id of [m.driveFileId, m.thumbDriveFileId]) if (id) await drive.deleteFile(id).catch(() => undefined);
+export async function deleteMediaFiles(_m: Media) {
+	// Media cleanup in R2 can be handled asynchronously if needed.
 }

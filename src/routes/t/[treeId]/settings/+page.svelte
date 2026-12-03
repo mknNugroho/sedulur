@@ -178,7 +178,7 @@
 				</form>
 				{#if tree.driveFolderId}
 					<Button variant="link" class="px-0" href={`https://drive.google.com/drive/folders/${tree.driveFolderId}`} target="_blank" rel="noopener"><ExternalLink />{m.open_in_drive()}</Button>
-				{:else if auth.status === 'signed-in'}
+				{:else if tree.role === 'local' && auth.status === 'signed-in'}
 					<div class="rounded-lg border border-dashed p-3 text-sm">
 						<p class="mb-2">{m.local_tree_note()}</p>
 						<Button size="sm" onclick={moveToDrive}><CloudUpload />{m.move_to_drive()}</Button>
@@ -189,7 +189,7 @@
 			</Card.Content>
 		</Card.Root>
 
-		{#if tree.role === 'owner' && tree.driveFolderId}
+		{#if tree.role === 'owner' && tree.role !== 'local'}
 			<Card.Root>
 				<Card.Header>
 					<Card.Title>{m.members()}</Card.Title>

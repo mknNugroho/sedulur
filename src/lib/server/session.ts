@@ -4,7 +4,7 @@ import { error } from '@sveltejs/kit';
 export const SESSION_COOKIE = 'sd_session';
 export const OAUTH_COOKIE = 'sd_oauth';
 
-export const SCOPES = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/drive.file'];
+export const SCOPES = ['openid', 'email', 'profile'];
 
 export type Session = { rt: string; email: string; name?: string; picture?: string };
 
