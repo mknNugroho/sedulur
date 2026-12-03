@@ -23,7 +23,7 @@
 	import type { Person, Tree } from '#lib/model/types.js';
 	import { fullName } from '#lib/model/names.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
-	import { attachRemoteTree, createRemoteTree, discoverRemoteTrees, type RemoteTreeInfo } from '#lib/sync/engine.js';
+	import { attachRemoteTree, createRemoteTree, discoverRemoteTrees, syncTree, type RemoteTreeInfo } from '#lib/sync/engine.js';
 	import { folderIdFromLink } from '#lib/drive/drive.js';
 	import { openPicker } from '#lib/drive/picker.js';
 	import { relativeTime } from '#lib/format.js';
@@ -94,12 +94,16 @@
 		loadingRemote = true;
 		try {
 			const list = await discoverRemoteTrees();
-			remote = list;
 			for (const r of list) {
-				if (!(await db.trees.get(r.folderId))) {
+				const existing = await db.trees.get(r.folderId);
+				if (!existing) {
 					await attachRemoteTree(r.folderId).catch(() => undefined);
+					await syncTree(r.folderId).catch(() => undefined);
+				} else if (!existing.lastSyncAt) {
+					await syncTree(r.folderId).catch(() => undefined);
 				}
 			}
+			remote = list;
 		} catch {
 			remote = [];
 		} finally {
