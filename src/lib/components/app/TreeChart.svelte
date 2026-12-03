@@ -249,6 +249,26 @@
 		};
 	});
 
+	function paintHighlightedLinks(hi: Set<string>) {
+		if (!el) return;
+		d3.select(el)
+			.selectAll<SVGPathElement, Record<string, unknown>>('path.link')
+			.classed('sd-link-path', (d) => {
+				if (!hi.size || !d) return false;
+				const src = (d.source as { data?: { id?: string }; id?: string } | undefined)?.data?.id ?? (d.source as { id?: string } | undefined)?.id;
+				const tgt = (d.target as { data?: { id?: string }; id?: string } | undefined)?.data?.id ?? (d.target as { id?: string } | undefined)?.id;
+				if (src && tgt) return hi.has(src) && hi.has(tgt);
+				if (typeof d.id === 'string') {
+					let hits = 0;
+					for (const id of hi) {
+						if (d.id.includes(id)) hits++;
+						if (hits >= 2) return true;
+					}
+				}
+				return false;
+			});
+	}
+
 	let lastMain = '';
 	let lastOrient: 'vertical' | 'horizontal' | '' = '';
 	let lastSize = -1;
@@ -281,15 +301,9 @@
 		lastOrient = orient;
 		lastSize = data.length;
 
-		if (el) {
-			d3.select(el)
-				.selectAll<SVGPathElement, { source?: { data?: { id?: string } }; target?: { data?: { id?: string } } }>('path.link')
-				.classed('sd-link-path', (d) => {
-					const s = d?.source?.data?.id;
-					const t = d?.target?.data?.id;
-					return !!s && !!t && hi.has(s) && hi.has(t);
-				});
-		}
+		paintHighlightedLinks(hi);
+		const t = setTimeout(() => paintHighlightedLinks(hi), 350);
+		return () => clearTimeout(t);
 	});
 </script>
 
@@ -435,8 +449,9 @@
 	}
 	.sd-tree :global(path.link.sd-link-path) {
 		stroke: #f59e0b !important;
-		stroke-width: 3px !important;
-		filter: drop-shadow(0 0 5px rgb(245 158 11 / 0.7));
+		stroke-width: 4px !important;
+		stroke-opacity: 1 !important;
+		filter: drop-shadow(0 0 6px rgb(245 158 11 / 0.75));
 	}
 	@media print {
 		.sd-tree {

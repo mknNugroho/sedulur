@@ -35,7 +35,17 @@
 	const familyOptions = $derived(kind === 'child' ? childFamilyOptions(current.graph, personId) : []);
 
 	const existingSexFilter = $derived<Person['sex'][] | undefined>(
-		kind === 'father' ? ['M'] : kind === 'mother' ? ['F'] : undefined
+		kind === 'father'
+			? ['M']
+			: kind === 'mother'
+				? ['F']
+				: kind === 'spouse' && person
+					? person.sex === 'M'
+						? ['F']
+						: person.sex === 'F'
+							? ['M']
+							: undefined
+					: undefined
 	);
 
 	const excludeIds = $derived.by(() => {

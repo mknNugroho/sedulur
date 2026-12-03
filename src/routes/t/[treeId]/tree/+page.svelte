@@ -67,7 +67,7 @@
 	const kinPath = $derived(kinRel && 'path' in kinRel ? kinRel.path : []);
 	const highlightIds = $derived(
 		kinOpen && kinA && kinB && kinRel && kinRel.type !== 'none'
-			? [kinA, ...kinPath.map((s) => s.id)]
+			? [kinA, ...kinPath.map((s) => s.to)]
 			: []
 	);
 	const stepLabel = { parent: m.step_parent(), child: m.step_child(), spouse: m.step_spouse() };
@@ -348,10 +348,10 @@
 						<div class="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
 							<span class="font-medium text-foreground">{fullName(startP)}</span>
 							{#each kinPath as step, i (i)}
-								{@const sp = activeGraph.persons.get(step.id)}
+								{@const sp = activeGraph.persons.get(step.to)}
 								<span>→</span>
-								<span>{stepLabel[step.via]}</span>
-								<span>:</span>
+								<span>{stepLabel[step.rel]}</span>
+								<span>→</span>
 								{#if sp}<span class="font-medium text-foreground">{fullName(sp)}</span>{/if}
 							{/each}
 						</div>
@@ -360,21 +360,23 @@
 			</div>
 		{/if}
 		<div class="min-h-0 flex-1 print:h-[610px] print:w-full print:overflow-hidden">
-			<TreeChart
-				bind:this={chartRef}
-				treeId={current.id}
-				{homeId}
-				graph={activeGraph}
-				{mainId}
-				{orientation}
-				{highlightIds}
-				ancestry={branchOnly ? 0 : +depth}
-				progeny={+depth}
-				onselect={(id) => {
-					if (id === mainId) void goto(`/t/${current.id}/p/${id}`);
-					else focus = id;
-				}}
-			/>
+			{#key branchOnly}
+				<TreeChart
+					bind:this={chartRef}
+					treeId={current.id}
+					{homeId}
+					graph={activeGraph}
+					{mainId}
+					{orientation}
+					{highlightIds}
+					ancestry={+depth}
+					progeny={+depth}
+					onselect={(id) => {
+						if (id === mainId) void goto(`/t/${current.id}/p/${id}`);
+						else focus = id;
+					}}
+				/>
+			{/key}
 		</div>
 		<div class="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-1.5 text-xs text-muted-foreground print:hidden">
 			<p class="min-w-0">{m.tree_hint()}</p>
