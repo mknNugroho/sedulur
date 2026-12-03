@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS public_shares (
 	tree_id TEXT NOT NULL,
 	access_code TEXT,
 	hide_private INTEGER NOT NULL DEFAULT 1,
+	hide_living INTEGER NOT NULL DEFAULT 1,
 	expires_at INTEGER,
 	view_count INTEGER NOT NULL DEFAULT 0,
 	created_by TEXT NOT NULL,

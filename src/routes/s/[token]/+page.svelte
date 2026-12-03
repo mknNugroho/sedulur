@@ -22,6 +22,7 @@
 
 	type PublicPayload = {
 		requiresCode: boolean;
+		hideLiving?: boolean;
 		treeName?: string;
 		expiresAt?: number;
 		tree?: { id: string; name: string; homePersonId?: string };
@@ -34,6 +35,7 @@
 	const token = $derived(page.params.token);
 
 	let status = $state<'loading' | 'code' | 'ready' | 'error'>('loading');
+	let hideLiving = $state(true);
 	let treeName = $state('Sedulur');
 	let homeId = $state<string | undefined>(undefined);
 	let graph = $state<Graph>(buildGraph(emptyTreeData()));
@@ -55,6 +57,7 @@
 		for (const pl of data.places ?? []) td.places.set(pl.id, pl);
 		for (const ev of data.events ?? []) td.events.set(ev.id, ev);
 		graph = buildGraph(td);
+		hideLiving = data.hideLiving ?? true;
 		treeName = data.tree?.name ?? 'Sedulur';
 		homeId = data.tree?.homePersonId;
 		focus = homeId && td.persons.has(homeId) ? homeId : td.persons.keys().next().value;
@@ -237,6 +240,12 @@
 							<span class="text-muted-foreground">{m.children()}:</span>
 							{ch.map((x) => fullName(x)).join(', ')}
 						</p>
+					{/if}
+					{#if selected.bio}
+						<p class="pt-1 text-muted-foreground">{selected.bio}</p>
+					{/if}
+					{#if hideLiving && selected.living}
+						<p class="pt-1 text-xs text-muted-foreground">{m.living_privacy_note()}</p>
 					{/if}
 				</Card.Content>
 			</Card.Root>

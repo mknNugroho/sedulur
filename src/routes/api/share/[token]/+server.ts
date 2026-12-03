@@ -10,6 +10,7 @@ type ShareRow = {
 	tree_id: string;
 	access_code: string | null;
 	hide_private: number;
+	hide_living: number;
 	expires_at: number | null;
 	revoked_at: number | null;
 };
@@ -64,8 +65,13 @@ async function loadPublicTree(db: D1Database, share: ShareRow) {
 			continue;
 		}
 		// Never expose personal contacts in public share
-		const { contacts: _contacts, ...safePerson } = person;
-		persons.push(safePerson);
+		const { contacts: _contacts, ...withoutContacts } = person;
+		if (share.hide_living !== 0 && person.living) {
+			const { birth: _birth, bio: _bio, ...safeLiving } = withoutContacts;
+			persons.push(safeLiving);
+		} else {
+			persons.push(withoutContacts);
+		}
 	}
 
 	const families: Family[] = [];
@@ -99,6 +105,7 @@ async function loadPublicTree(db: D1Database, share: ShareRow) {
 
 	return {
 		requiresCode: false,
+		hideLiving: share.hide_living !== 0,
 		expiresAt: share.expires_at ?? undefined,
 		tree: {
 			id: tree.id,
@@ -114,7 +121,7 @@ async function loadPublicTree(db: D1Database, share: ShareRow) {
 
 async function getValidShare(db: D1Database, token: string): Promise<ShareRow> {
 	const share = await db
-		.prepare('SELECT token, tree_id, access_code, hide_private, expires_at, revoked_at FROM public_shares WHERE token = ?')
+		.prepare('SELECT token, tree_id, access_code, hide_private, hide_living, expires_at, revoked_at FROM public_shares WHERE token = ?')
 		.bind(token)
 		.first<ShareRow>();
 	if (!share || share.revoked_at) error(404, 'share_not_found');

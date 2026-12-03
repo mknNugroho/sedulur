@@ -47,6 +47,7 @@
 		hasCode: boolean;
 		accessCode?: string;
 		hidePrivate: boolean;
+		hideLiving: boolean;
 		expiresAt?: number;
 		viewCount: number;
 		revokedAt?: number;
@@ -77,6 +78,7 @@
 	let publicShares = $state<PublicShare[] | null>(null);
 	let shareCode = $state('');
 	let shareHidePrivate = $state(true);
+	let shareHideLiving = $state(true);
 	let shareExpiry = $state('168');
 	let creatingShare = $state(false);
 
@@ -138,6 +140,7 @@
 				body: JSON.stringify({
 					accessCode: shareCode.trim() || undefined,
 					hidePrivate: shareHidePrivate,
+					hideLiving: shareHideLiving,
 					expiresInHours: hours
 				})
 			});
@@ -431,6 +434,10 @@
 						<Field.Field orientation="horizontal">
 							<Switch id="share-hide-private" bind:checked={shareHidePrivate} />
 							<Field.Label for="share-hide-private">{m.hide_private_people()}</Field.Label>
+						</Field.Field>
+						<Field.Field orientation="horizontal">
+							<Switch id="share-hide-living" bind:checked={shareHideLiving} />
+							<Field.Label for="share-hide-living">{m.hide_living_details()}</Field.Label>
 						</Field.Field>
 					</form>
 					{#if publicShares?.length}
