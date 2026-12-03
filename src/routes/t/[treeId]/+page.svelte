@@ -10,12 +10,15 @@
 	import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
 	import MapPin from '@lucide/svelte/icons/map-pin';
 	import ImageIcon from '@lucide/svelte/icons/image';
+	import PieChart from '@lucide/svelte/icons/pie-chart';
+	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { goto } from '$app/navigation';
 	import { liveQuery } from 'dexie';
 	import PersonForm from '#lib/components/app/PersonForm.svelte';
 	import PersonAvatar from '#lib/components/app/PersonAvatar.svelte';
 	import UpcomingList from '#lib/components/app/UpcomingList.svelte';
+	import DonutChart from '#lib/components/app/DonutChart.svelte';
 	import { current, mutate } from '#lib/stores/tree.svelte.js';
 	import { settings } from '#lib/stores/settings.svelte.js';
 	import { upcomingDates } from '#lib/calendar/upcoming.js';
@@ -23,13 +26,85 @@
 	import { personContext } from '#lib/search/search.js';
 	import { newId, upsert } from '#lib/db/plan.js';
 	import { db } from '#lib/db/db.js';
+	import { parentsOf } from '#lib/model/graph.js';
 	import { fullName } from '#lib/model/names.js';
 	import { lifeSpan } from '#lib/format.js';
 	import type { Person } from '#lib/model/types.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let formOpen = $state(false);
+	let chartMode = $state<'donut' | 'bar'>('donut');
 	const g = $derived(current.graph);
+
+	const sexSlices = $derived.by(() => {
+		let male = 0;
+		let female = 0;
+		let unknown = 0;
+		for (const p of g.persons.values()) {
+			if (p.sex === 'M') male++;
+			else if (p.sex === 'F') female++;
+			else unknown++;
+		}
+		return [
+			{ label: m.sex_male(), value: male, color: '#0284c7' },
+			{ label: m.sex_female(), value: female, color: '#e11d48' },
+			{ label: m.sex_unknown(), value: unknown, color: '#94a3b8' }
+		];
+	});
+
+	const livingSlices = $derived.by(() => {
+		let living = 0;
+		let deceased = 0;
+		for (const p of g.persons.values()) {
+			if (p.living) living++;
+			else deceased++;
+		}
+		return [
+			{ label: m.living(), value: living, color: '#10b981' },
+			{ label: m.deceased(), value: deceased, color: '#64748b' }
+		];
+	});
+
+	const GEN_COLORS = ['#2563eb', '#0d9488', '#d97706', '#9333ea', '#e11d48', '#0284c7', '#65a30d', '#64748b'];
+
+	const generationSlices = $derived.by(() => {
+		const gen = new Map<string, number>();
+		for (const p of g.persons.values()) gen.set(p.id, 1);
+
+		const maxIter = Math.min(20, g.persons.size + 1);
+		for (let i = 0; i < maxIter; i++) {
+			let changed = false;
+			for (const f of g.families.values()) {
+				const partnerGens = f.partnerIds.filter((id) => g.persons.has(id)).map((id) => gen.get(id) ?? 1);
+				if (partnerGens.length) {
+					const maxP = Math.max(...partnerGens);
+					for (const pid of f.partnerIds) {
+						if (g.persons.has(pid) && parentsOf(g, pid).length === 0 && (gen.get(pid) ?? 1) < maxP) {
+							gen.set(pid, maxP);
+							changed = true;
+						}
+					}
+					for (const c of f.children) {
+						if (g.persons.has(c.personId) && (gen.get(c.personId) ?? 1) < maxP + 1) {
+							gen.set(c.personId, maxP + 1);
+							changed = true;
+						}
+					}
+				}
+			}
+			if (!changed) break;
+		}
+
+		const counts = new Map<number, number>();
+		for (const v of gen.values()) counts.set(v, (counts.get(v) ?? 0) + 1);
+		return [...counts.entries()]
+			.sort((a, b) => a[0] - b[0])
+			.map(([n, value], idx) => ({
+				label: m.generation_n({ n }),
+				value,
+				color: GEN_COLORS[idx % GEN_COLORS.length]
+			}));
+	});
 	const stats = $derived({
 		people: g.persons.size,
 		living: [...g.persons.values()].filter((p) => p.living).length,
@@ -158,6 +233,37 @@
 				<Card.Footer><Button variant="link" class="px-0" href={`/t/${current.id}/people`}>{m.see_all()}</Button></Card.Footer>
 			</Card.Root>
 		</div>
+
+		<section class="space-y-3">
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<h2 class="text-lg font-semibold tracking-tight">{m.tree_insights_title()}</h2>
+				<div class="flex gap-1">
+					<Button size="sm" variant={chartMode === 'donut' ? 'default' : 'outline'} onclick={() => (chartMode = 'donut')}>
+						<PieChart class="size-3.5" />{m.chart_donut()}
+					</Button>
+					<Button size="sm" variant={chartMode === 'bar' ? 'default' : 'outline'} onclick={() => (chartMode = 'bar')}>
+						<BarChart3 class="size-3.5" />{m.chart_bar()}
+					</Button>
+				</div>
+			</div>
+			<div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+				<Card.Root>
+					<Card.Content class="p-4 sm:p-5">
+						<DonutChart title={m.admin_chart_sex()} slices={sexSlices} mode={chartMode} />
+					</Card.Content>
+				</Card.Root>
+				<Card.Root>
+					<Card.Content class="p-4 sm:p-5">
+						<DonutChart title={m.admin_chart_living()} slices={livingSlices} mode={chartMode} />
+					</Card.Content>
+				</Card.Root>
+				<Card.Root>
+					<Card.Content class="p-4 sm:p-5">
+						<DonutChart title={m.chart_generations()} slices={generationSlices} mode={chartMode} />
+					</Card.Content>
+				</Card.Root>
+			</div>
+		</section>
 	{/if}
 </div>
 

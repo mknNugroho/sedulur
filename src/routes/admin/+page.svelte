@@ -563,25 +563,27 @@
 				</Empty.Header>
 			</Empty.Root>
 		{:else}
-			<div class="space-y-3">
-				{#each otpLogs as log (log.id)}
-					<Card.Root>
-						<Card.Content class="flex flex-wrap items-center justify-between gap-3 p-4">
-							<div class="min-w-0 space-y-1">
-								<div class="flex flex-wrap items-center gap-2">
+			<Card.Root>
+				<div class="divide-y">
+					{#each otpLogs as log (log.id)}
+						<div class="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+							<div class="min-w-0 space-y-0.5">
+								<div class="flex flex-wrap items-center gap-2 text-sm">
 									<span class="font-medium tabular-nums">{log.phone}</span>
-									<Badge variant="outline" class="font-mono tracking-wider">{log.code}</Badge>
-									<Badge variant={otpVariant(log.status)}>{otpLabel[log.status]()}</Badge>
+									<code class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold tracking-wider">{log.code}</code>
 								</div>
-								{#if log.providerResponse}
-									<p class="truncate text-xs text-muted-foreground">{log.providerResponse}</p>
+								{#if log.status === 'failed' && log.providerResponse}
+									<p class="truncate text-xs text-destructive">{log.providerResponse}</p>
 								{/if}
 							</div>
-							<span class="text-xs text-muted-foreground">{relativeTime(log.createdAt)}</span>
-						</Card.Content>
-					</Card.Root>
-				{/each}
-			</div>
+							<div class="flex shrink-0 items-center gap-2.5">
+								<Badge variant={otpVariant(log.status)}>{otpLabel[log.status]()}</Badge>
+								<span class="text-xs whitespace-nowrap text-muted-foreground">{relativeTime(log.createdAt)}</span>
+							</div>
+						</div>
+					{/each}
+				</div>
+			</Card.Root>
 		{/if}
 	{/if}
 </main>
