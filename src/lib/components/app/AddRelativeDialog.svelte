@@ -11,7 +11,7 @@
 	import FuzzyDateInput from './FuzzyDateInput.svelte';
 	import PersonPicker from './PersonPicker.svelte';
 	import type { FuzzyDate, Person } from '#lib/model/types.js';
-	import { ancestorsOf, childrenOf, descendantsOf, parentsOf, siblingsOf, spousesOf } from '#lib/model/graph.js';
+	import { ancestorsOf, childrenOf, descendantIds, parentsOf, siblingsOf, spousesOf } from '#lib/model/graph.js';
 	import { childFamilyOptions, newPerson, planAddRelative, upsert, type RelativeKind } from '#lib/db/plan.js';
 	import type { Change } from '#lib/db/ops.js';
 	import { fullName } from '#lib/model/names.js';
@@ -46,11 +46,11 @@
 		for (const x of childrenOf(g, personId)) ex.add(x.id);
 		for (const x of siblingsOf(g, personId)) ex.add(x.id);
 		if (kind === 'father' || kind === 'mother' || kind === 'parent') {
-			for (const id of descendantsOf(g, personId)) ex.add(id);
+			for (const id of descendantIds(g, personId)) ex.add(id);
 		} else if (kind === 'child') {
 			for (const id of ancestorsOf(g, personId)) ex.add(id);
 		} else if (kind === 'spouse' || kind === 'sibling') {
-			for (const id of descendantsOf(g, personId)) ex.add(id);
+			for (const id of descendantIds(g, personId)) ex.add(id);
 			for (const id of ancestorsOf(g, personId)) ex.add(id);
 		}
 		return [...ex];
