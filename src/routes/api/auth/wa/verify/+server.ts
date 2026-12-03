@@ -52,13 +52,22 @@ export const POST: RequestHandler = async (event) => {
 			.bind(crypto.randomUUID(), phone, code, 'verified', 'ok', ipHash, now)
 	]);
 
-	// Reuse existing user linked to this phone if present, otherwise use wa:<phone>
-	const existingByPhone = await db.prepare('SELECT email FROM users WHERE phone = ? LIMIT 1').bind(phone).first<{ email: string }>();
+	// Reuse existing user linked to this phone (preferring superadmin / approved / Google-linked accounts)
+	const localPhone = phone.startsWith('62') ? `0${phone.slice(2)}` : phone;
+	const existingByPhone = await db
+		.prepare(
+			`SELECT email FROM users
+			 WHERE phone IN (?, ?, ?) OR email = ?
+			 ORDER BY CASE WHEN role = 'superadmin' THEN 0 WHEN status = 'approved' THEN 1 WHEN email NOT LIKE 'wa:%' THEN 2 ELSE 3 END
+			 LIMIT 1`
+		)
+		.bind(phone, localPhone, `+${phone}`, `wa:${phone}`)
+		.first<{ email: string }>();
 	const userKey = existingByPhone?.email ?? `wa:${phone}`;
 
 	const session: Session = {
 		email: userKey,
-		name: name || phone,
+		name: name || (existingByPhone ? undefined : phone),
 		phone,
 		provider: 'wa'
 	};

@@ -54,5 +54,11 @@ export const POST: RequestHandler = async (event) => {
 		.bind(logId, phone, code, logStatus, delivery.response, ipHash, now)
 		.run();
 
-	return json({ ok: true, sent: delivery.ok, expiresIn: Math.floor(OTP_TTL_MS / 1000) });
+	const localPhone = phone.startsWith('62') ? `0${phone.slice(2)}` : phone;
+	const existing = await db
+		.prepare('SELECT 1 FROM users WHERE phone IN (?, ?, ?) OR email = ? LIMIT 1')
+		.bind(phone, localPhone, `+${phone}`, `wa:${phone}`)
+		.first();
+
+	return json({ ok: true, sent: delivery.ok, registered: !!existing, expiresIn: Math.floor(OTP_TTL_MS / 1000) });
 };

@@ -18,6 +18,7 @@
 	let code = $state('');
 	let busy = $state(false);
 	let cooldown = $state(0);
+	let isRegistered = $state(false);
 	let history = $state<RecentWa[]>([]);
 
 	function loadHistory(): RecentWa[] {
@@ -70,6 +71,7 @@
 		} else {
 			step = 'phone';
 			code = '';
+			isRegistered = false;
 		}
 	});
 
@@ -83,7 +85,7 @@
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ phone: phone.trim() })
 			});
-			const data = (await res.json().catch(() => ({}))) as { sent?: boolean; error?: string; message?: string; retryAfter?: number };
+			const data = (await res.json().catch(() => ({}))) as { sent?: boolean; registered?: boolean; error?: string; message?: string; retryAfter?: number };
 			if (res.status === 429) {
 				if (data.retryAfter) {
 					cooldown = data.retryAfter;
@@ -102,6 +104,7 @@
 				return;
 			}
 			step = 'otp';
+			isRegistered = !!data.registered;
 			cooldown = 60;
 			if (data.sent) toast.success(m.otp_sent());
 			else toast.warning(m.otp_failed_delivery());
@@ -200,10 +203,12 @@
 			</form>
 		{:else}
 			<form onsubmit={verifyOtp} class="space-y-4">
-				<Field.Field>
-					<Field.Label for="wa-name">{m.otp_name_opt()}</Field.Label>
-					<Input id="wa-name" autocomplete="name" placeholder={m.otp_name_ph()} bind:value={name} />
-				</Field.Field>
+				{#if !isRegistered}
+					<Field.Field>
+						<Field.Label for="wa-name">{m.otp_name_opt()}</Field.Label>
+						<Input id="wa-name" autocomplete="name" placeholder={m.otp_name_ph()} bind:value={name} />
+					</Field.Field>
+				{/if}
 				<Field.Field>
 					<Field.Label for="wa-code">{m.otp_code()}</Field.Label>
 					<Input
