@@ -3,6 +3,8 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as Select from '#lib/components/ui/select/index.js';
 	import * as Item from '#lib/components/ui/item/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -31,6 +33,8 @@
 	import PersonPicker from '#lib/components/app/PersonPicker.svelte';
 	import AddRelativeDialog from '#lib/components/app/AddRelativeDialog.svelte';
 	import EventForm from '#lib/components/app/EventForm.svelte';
+	import FuzzyDateInput from '#lib/components/app/FuzzyDateInput.svelte';
+	import PlacePicker from '#lib/components/app/PlacePicker.svelte';
 	import MapView, { type MapPoint } from '#lib/components/app/MapView.svelte';
 	import PhotoUpload from '#lib/components/app/PhotoUpload.svelte';
 	import MediaImage from '#lib/components/app/MediaImage.svelte';
@@ -48,7 +52,7 @@
 	import { directionsUrl } from '#lib/geo/geo.js';
 	import { db, type HistoryRow } from '#lib/db/db.js';
 	import { loc } from '#lib/i18n.js';
-	import type { FuzzyDate, LifeEvent, Media, Person } from '#lib/model/types.js';
+	import type { Family, FuzzyDate, LifeEvent, Media, Person } from '#lib/model/types.js';
 	import type { PageProps } from './$types';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -67,6 +71,49 @@
 	let mergeOpen = $state(false);
 	let mergeWith = $state<string | undefined>();
 	let photo = $state<Media | null>(null);
+	let familyOpen = $state(false);
+	let editingFamily = $state<Family | null>(null);
+	let famKind = $state<Family['kind']>('married');
+	let famMarriageDate = $state<FuzzyDate | undefined>();
+	let famMarriagePlaceId = $state<string | undefined>();
+	let famDivorceDate = $state<FuzzyDate | undefined>();
+	let savingFamily = $state(false);
+
+	function openFamilyEdit(f: Family) {
+		editingFamily = f;
+		famKind = f.kind;
+		famMarriageDate = f.marriage?.date;
+		famMarriagePlaceId = f.marriage?.placeId;
+		famDivorceDate = f.divorce?.date;
+		familyOpen = true;
+	}
+
+	async function saveFamily(e: SubmitEvent) {
+		e.preventDefault();
+		if (!editingFamily || savingFamily) return;
+		savingFamily = true;
+		try {
+			const marriage =
+				famMarriageDate || famMarriagePlaceId
+					? {
+							...(famMarriageDate ? { date: famMarriageDate } : {}),
+							...(famMarriagePlaceId ? { placeId: famMarriagePlaceId } : {})
+						}
+					: undefined;
+			const divorce = famDivorceDate ? { date: famDivorceDate } : undefined;
+			const next: Family = {
+				...editingFamily,
+				kind: famKind,
+				marriage,
+				divorce
+			};
+			if (await mutate([upsert('family', editingFamily, next)], { message: m.saved() })) {
+				familyOpen = false;
+			}
+		} finally {
+			savingFamily = false;
+		}
+	}
 
 	function addRel(k: RelativeKind) {
 		relKind = k;
@@ -302,10 +349,25 @@
 						</section>
 						{#each unions as u (u.family.id)}
 							<section>
-								<h3 class="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-									{u.spouse ? m.spouse() : m.children_without_partner()}
-									{#if u.family.marriage?.date}<span class="normal-case">· {m.married_on({ date: fmtDate(u.family.marriage.date) })}</span>{/if}
-								</h3>
+								<div class="mb-1 flex flex-wrap items-center gap-1.5">
+									<h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+										{u.spouse ? m.spouse() : m.children_without_partner()}
+										{#if u.family.marriage?.date}
+											<span class="normal-case">· {m.married_on({ date: fmtDate(u.family.marriage.date) })}</span>
+										{/if}
+										{#if u.family.marriage?.placeId}
+											<span class="normal-case">· {placeLabel(g.places.get(u.family.marriage.placeId))}</span>
+										{/if}
+										{#if u.family.divorce?.date}
+											<span class="normal-case">· {m.tl_divorced()} {fmtDate(u.family.divorce.date)}</span>
+										{/if}
+									</h3>
+									{#if u.spouse}
+										<Button size="sm" variant="ghost" class="ml-auto h-6 px-2 text-xs text-muted-foreground" onclick={() => openFamilyEdit(u.family)}>
+											<Pencil class="size-3" />{m.edit()}
+										</Button>
+									{/if}
+								</div>
 								{#if u.spouse}{@render personRow(u.spouse, relativeLabel(g, u.spouse), 'spouse')}{/if}
 								<div class="ml-4 border-l pl-2">
 									{#each u.children as c (c.personId)}
@@ -334,9 +396,18 @@
 								<li class="relative">
 									<span class="absolute top-1.5 -left-[25px] size-2.5 rounded-full border-2 border-background bg-foreground/60"></span>
 									<div class="text-xs text-muted-foreground">{fmtDate(t.date) || m.date_unknown()}</div>
-									<div class="font-medium">
-										{#if t.event && current.canEdit}
+									<div class="flex items-center gap-1.5 font-medium">
+										{#if t.event}
 											<button class="text-left hover:underline" onclick={() => { editingEvent = t.event; eventOpen = true; }}>{t.label}</button>
+											<Button
+												size="icon-sm"
+												variant="ghost"
+												class="size-6 shrink-0 text-muted-foreground"
+												aria-label={m.edit_event()}
+												onclick={() => { editingEvent = t.event; eventOpen = true; }}
+											>
+												<Pencil class="size-3.5" />
+											</Button>
 										{:else}{t.label}{/if}
 									</div>
 									{#if t.sub}<div class="text-sm text-muted-foreground">{t.sub}</div>{/if}
@@ -495,6 +566,44 @@
 					{/if}
 				</div>
 			{/if}
+		</Dialog.Content>
+	</Dialog.Root>
+
+	<Dialog.Root bind:open={familyOpen}>
+		<Dialog.Content class="sm:max-w-md">
+			<Dialog.Header>
+				<Dialog.Title>{m.edit_marriage()}</Dialog.Title>
+			</Dialog.Header>
+			<form onsubmit={saveFamily} class="space-y-4">
+				<Field.Field>
+					<Field.Label>{m.relation_type()}</Field.Label>
+					<Select.Root type="single" bind:value={famKind}>
+						<Select.Trigger class="w-full">
+							{famKind === 'married' ? m.married() : famKind === 'partner' ? m.spouse() : m.sex_unknown()}
+						</Select.Trigger>
+						<Select.Content>
+							<Select.Item value="married">{m.married()}</Select.Item>
+							<Select.Item value="partner">{m.spouse()}</Select.Item>
+							<Select.Item value="unknown">{m.sex_unknown()}</Select.Item>
+						</Select.Content>
+					</Select.Root>
+				</Field.Field>
+				<Field.Field>
+					<Field.Label for="fam-marriage-date">{m.marriage_date()}</Field.Label>
+					<FuzzyDateInput id="fam-marriage-date" bind:value={famMarriageDate} />
+				</Field.Field>
+				<Field.Field>
+					<Field.Label>{m.marriage_place()}</Field.Label>
+					<PlacePicker bind:value={famMarriagePlaceId} />
+				</Field.Field>
+				<Field.Field>
+					<Field.Label for="fam-divorce-date">{m.divorce_date()}</Field.Label>
+					<FuzzyDateInput id="fam-divorce-date" bind:value={famDivorceDate} />
+				</Field.Field>
+				<Dialog.Footer>
+					<Button type="submit" disabled={savingFamily}>{m.save()}</Button>
+				</Dialog.Footer>
+			</form>
 		</Dialog.Content>
 	</Dialog.Root>
 {/if}

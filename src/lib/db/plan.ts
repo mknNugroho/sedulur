@@ -35,6 +35,7 @@ export type RelativeKind = 'father' | 'mother' | 'parent' | 'spouse' | 'child' |
 export type AddRelativeOptions = {
 	familyId?: string;
 	relation?: Family['children'][number]['relation'];
+	marriage?: Family['marriage'];
 };
 
 function nextChildOrder(f: Family): number {
@@ -76,8 +77,8 @@ export function planAddRelative(
 
 	if (kind === 'spouse') {
 		const single = (g.familiesAsPartner.get(personId) ?? []).find((f) => f.partnerIds.length === 1);
-		if (single) changes.push(upsert('family', single, { ...single, partnerIds: [...single.partnerIds, relativeId] }));
-		else changes.push(upsert('family', undefined, newFamily({ partnerIds: [personId, relativeId] })));
+		if (single) changes.push(upsert('family', single, { ...single, partnerIds: [...single.partnerIds, relativeId], ...(opts.marriage ? { marriage: opts.marriage } : {}) }));
+		else changes.push(upsert('family', undefined, newFamily({ partnerIds: [personId, relativeId], ...(opts.marriage ? { marriage: opts.marriage } : {}) })));
 		return changes;
 	}
 

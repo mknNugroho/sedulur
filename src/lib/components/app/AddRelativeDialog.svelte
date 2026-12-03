@@ -30,6 +30,7 @@
 	let bulk = $state('');
 	let familyId = $state<string>('');
 	let relation = $state<'biological' | 'adopted' | 'step' | 'foster'>('biological');
+	let marriageDate = $state<FuzzyDate | undefined>();
 
 	const person = $derived(current.graph.persons.get(personId));
 	const familyOptions = $derived(kind === 'child' ? childFamilyOptions(current.graph, personId) : []);
@@ -77,6 +78,7 @@
 		existingId = undefined;
 		bulk = '';
 		relation = 'biological';
+		marriageDate = undefined;
 		familyId = familyOptions[0]?.familyId ?? '';
 	});
 
@@ -99,7 +101,11 @@
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
-		const opts = { familyId: familyId || undefined, relation };
+		const opts = {
+			familyId: familyId || undefined,
+			relation,
+			...(kind === 'spouse' && marriageDate ? { marriage: { date: marriageDate } } : {})
+		};
 		let changes: Change[] = [];
 		let label = '';
 		if (tab === 'existing') {
@@ -181,6 +187,13 @@
 					</Field.Field>
 				</Tabs.Content>
 			</Tabs.Root>
+
+			{#if kind === 'spouse'}
+				<Field.Field class="min-w-0">
+					<Field.Label for="ar-marriage">{m.marriage_date()}</Field.Label>
+					<FuzzyDateInput id="ar-marriage" bind:value={marriageDate} />
+				</Field.Field>
+			{/if}
 
 			{#if kind === 'child' && familyOptions.length > 1}
 				<Field.Field>
