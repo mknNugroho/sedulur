@@ -39,7 +39,7 @@ export const GET: RequestHandler = async (event) => {
 		}
 	}
 
-	return json({ ops, lastSeq, hasMore: results.length === limit });
+	return json({ ops, lastSeq, hasMore: results.length === limit }, { headers: { 'cache-control': 'no-store' } });
 };
 
 export const POST: RequestHandler = async (event) => {

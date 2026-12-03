@@ -102,10 +102,8 @@
 				const existing = await db.trees.get(r.folderId);
 				if (!existing) {
 					await attachRemoteTree(r.folderId).catch(() => undefined);
-					await syncTree(r.folderId).catch(() => undefined);
-				} else if (!existing.lastSyncAt) {
-					await syncTree(r.folderId).catch(() => undefined);
 				}
+				await syncTree(r.folderId).catch(() => undefined);
 			}
 			remote = list;
 		} catch {
