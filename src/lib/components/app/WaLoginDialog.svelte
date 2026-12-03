@@ -4,9 +4,13 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import X from '@lucide/svelte/icons/x';
 	import { toast } from 'svelte-sonner';
 	import { auth, type User } from '#lib/stores/auth.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
+
+	type RecentWa = { phone: string; name?: string };
+	const HISTORY_KEY = 'sedulur.wa_history';
 
 	let step = $state<'phone' | 'otp'>('phone');
 	let phone = $state('');
@@ -14,6 +18,43 @@
 	let code = $state('');
 	let busy = $state(false);
 	let cooldown = $state(0);
+	let history = $state<RecentWa[]>([]);
+
+	function loadHistory(): RecentWa[] {
+		try {
+			const raw = localStorage.getItem(HISTORY_KEY);
+			const parsed = raw ? (JSON.parse(raw) as RecentWa[]) : [];
+			return Array.isArray(parsed) ? parsed.filter((x) => typeof x?.phone === 'string') : [];
+		} catch {
+			return [];
+		}
+	}
+
+	function saveHistory(entry: RecentWa) {
+		const next = [entry, ...loadHistory().filter((x) => x.phone !== entry.phone)].slice(0, 5);
+		history = next;
+		try {
+			localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+		} catch {
+			// ignore storage quota errors
+		}
+	}
+
+	function removeHistory(targetPhone: string) {
+		const next = history.filter((x) => x.phone !== targetPhone);
+		history = next;
+		try {
+			localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+		} catch {
+			// ignore
+		}
+	}
+
+	function pickRecent(entry: RecentWa) {
+		phone = entry.phone;
+		name = entry.name ?? '';
+		void requestOtp();
+	}
 
 	$effect(() => {
 		if (cooldown <= 0) return;
@@ -24,7 +65,9 @@
 	});
 
 	$effect(() => {
-		if (!auth.waDialogOpen) {
+		if (auth.waDialogOpen) {
+			history = loadHistory();
+		} else {
 			step = 'phone';
 			code = '';
 		}
@@ -86,6 +129,10 @@
 				else toast.error(m.otp_invalid());
 				return;
 			}
+			saveHistory({
+				phone: data.user.phone ?? phone.trim(),
+				name: data.user.name && data.user.name !== (data.user.phone ?? phone.trim()) ? data.user.name : name.trim() || undefined
+			});
 			auth.completeSession(data.user);
 			auth.waDialogOpen = false;
 		} catch {
@@ -104,6 +151,35 @@
 		</Dialog.Header>
 		{#if step === 'phone'}
 			<form onsubmit={requestOtp} class="space-y-4">
+				{#if history.length}
+					<div class="space-y-1.5">
+						<p class="text-xs text-muted-foreground">{m.wa_recent_numbers()}</p>
+						<div class="flex flex-wrap gap-1.5">
+							{#each history as item (item.phone)}
+								<div class="inline-flex items-center rounded-md border bg-muted/40">
+									<Button
+										type="button"
+										variant="ghost"
+										size="sm"
+										class="h-7 px-2.5 text-xs font-normal"
+										disabled={busy}
+										onclick={() => pickRecent(item)}
+									>
+										{item.name ? `${item.name} · ${item.phone}` : item.phone}
+									</Button>
+									<button
+										type="button"
+										class="px-1.5 text-muted-foreground hover:text-foreground"
+										aria-label={m.remove()}
+										onclick={() => removeHistory(item.phone)}
+									>
+										<X class="size-3" />
+									</button>
+								</div>
+							{/each}
+						</div>
+					</div>
+				{/if}
 				<Field.Field>
 					<Field.Label for="wa-phone">{m.phone()}</Field.Label>
 					<Input

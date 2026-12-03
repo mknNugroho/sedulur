@@ -8,6 +8,6 @@ GOOGLE_API_KEY=AIza...
 SESSION_SECRET=change-me
 # Single superadmin Google email (optional; if unset, first user becomes superadmin)
 SUPERADMIN_EMAIL=admin@example.com
-# WhatsApp Gateway HTTP endpoint & optional Bearer token for OTP login
-WA_GATEWAY_URL=https://api.example.com/send-message
-WA_GATEWAY_TOKEN=your-gateway-token
+# WhatsApp Gateway base URL (or /send-message endpoint) & apiKey for OTP login
+WA_GATEWAY_URL=https://wasap.makintos.my.id
+WA_GATEWAY_TOKEN=your-gateway-apikey

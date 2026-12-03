@@ -32,27 +32,24 @@ export async function sendWaOtp(
 	phone: string,
 	code: string
 ): Promise<{ ok: boolean; response: string }> {
-	const url = gatewayUrl?.trim();
-	if (!url) {
+	const rawUrl = gatewayUrl?.trim();
+	if (!rawUrl) {
 		return { ok: false, response: 'WA_GATEWAY_URL belum dikonfigurasi' };
 	}
+	const endpoint = rawUrl.replace(/\/+$/, '').endsWith('/send-message') ? rawUrl.replace(/\/+$/, '') : `${rawUrl.replace(/\/+$/, '')}/send-message`;
 	const message = `Kode login Sedulur Anda: *${code}*\nBerlaku 5 menit. Jangan bagikan kode ini kepada siapa pun.`;
-	const headers: Record<string, string> = { 'content-type': 'application/json' };
+	const payload: Record<string, string> = {
+		number: phone,
+		message
+	};
 	if (gatewayToken?.trim()) {
-		headers['authorization'] = gatewayToken.trim();
+		payload.apiKey = gatewayToken.trim();
 	}
 	try {
-		const res = await fetch(url, {
+		const res = await fetch(endpoint, {
 			method: 'POST',
-			headers,
-			body: JSON.stringify({
-				phone,
-				target: phone,
-				number: phone,
-				to: phone,
-				message,
-				text: message
-			}),
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(payload),
 			signal: AbortSignal.timeout(10_000)
 		});
 		const text = await res.text().catch(() => '');

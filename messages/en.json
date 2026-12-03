@@ -543,6 +543,7 @@
 	"your_role": "Your role",
 	"wa_login_desc": "Enter an active WhatsApp number to receive a 6-digit OTP code.",
 	"wa_login_title": "Sign in with WhatsApp",
+	"wa_recent_numbers": "Previously signed in on this device",
 	"yours": "Yours",
 	"zoom_in": "Zoom in",
 	"zoom_out": "Zoom out"
