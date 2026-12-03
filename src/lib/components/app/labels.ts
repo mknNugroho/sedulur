@@ -23,6 +23,8 @@ const PERSON_FIELDS: Partial<Record<keyof Person, () => string>> = {
 	death: m.death,
 	living: m.deceased,
 	photoMediaId: m.history_photo,
+	domicile: m.domicile,
+	address: m.home_address,
 	bio: m.biography,
 	contacts: m.history_contacts,
 	tags: m.tags,

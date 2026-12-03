@@ -50,7 +50,7 @@
 		draft = structuredClone(base);
 		nick = [...(base.nickname ?? [])];
 		tags = [...(base.tags ?? [])];
-		more = !!(person && (person.bio || person.clan || person.tags?.length || person.contacts?.phone || person.birthOrder));
+		more = !!(person && (person.bio || person.clan || person.tags?.length || person.contacts?.phone || person.birthOrder || person.domicile || person.address));
 	});
 
 	const duplicates = $derived.by(() => {
@@ -83,6 +83,8 @@
 		if (out.clan && !out.clan.name?.trim()) out.clan = undefined;
 		const bo = Number(out.birthOrder);
 		out.birthOrder = Number.isInteger(bo) && bo > 0 ? bo : undefined;
+		out.domicile = out.domicile?.trim() || undefined;
+		out.address = out.address?.trim() || undefined;
 		out.bio = out.bio?.trim() || undefined;
 		for (const k of Object.keys(out) as (keyof Person)[]) if (out[k] === undefined) delete out[k];
 		return out;
@@ -157,6 +159,10 @@
 					<Field.Label>{m.birth_place()}</Field.Label>
 					{#if draft.birth}<PlacePicker bind:value={draft.birth.placeId} kind="birthplace" />{/if}
 				</Field.Field>
+				<Field.Field class="min-w-0">
+					<Field.Label for="pf-domicile">{m.domicile()}</Field.Label>
+					<Input id="pf-domicile" bind:value={draft.domicile} placeholder={m.domicile_ph()} autocapitalize="words" autocomplete="address-level2" />
+				</Field.Field>
 				<Field.Field orientation="horizontal">
 					<Switch id="pf-living" checked={!draft.living} onCheckedChange={(v) => (draft.living = !v)} />
 					<Field.Label for="pf-living">{m.deceased()}</Field.Label>
@@ -218,6 +224,10 @@
 								draft.birthOrder = Number.isFinite(v) && v > 0 ? Math.trunc(v) : undefined;
 							}}
 						/>
+					</Field.Field>
+					<Field.Field>
+						<Field.Label for="pf-address">{m.home_address()}</Field.Label>
+						<Textarea id="pf-address" rows={2} bind:value={draft.address} placeholder={m.home_address_ph()} />
 					</Field.Field>
 					<Field.Field>
 						<Field.Label for="pf-bio">{m.biography()}</Field.Label>

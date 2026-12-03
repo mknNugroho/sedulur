@@ -441,6 +441,18 @@
 								</dd>
 								{#if calendars(p.birth?.date)}<dd class="text-xs text-muted-foreground">{calendars(p.birth?.date)}</dd>{/if}
 							</div>
+							{#if p.domicile}
+								<div>
+									<dt class="text-muted-foreground">{m.domicile()}</dt>
+									<dd>{p.domicile}</dd>
+								</div>
+							{/if}
+							{#if p.address}
+								<div>
+									<dt class="text-muted-foreground">{m.home_address()}</dt>
+									<dd class="whitespace-pre-line">{p.address}</dd>
+								</div>
+							{/if}
 							{#if !p.living}
 								<div>
 									<dt class="text-muted-foreground">{m.death()}</dt>

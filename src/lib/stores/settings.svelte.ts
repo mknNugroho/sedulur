@@ -3,15 +3,18 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 
 const KEY = 'sedulur.settings';
 
+export type CardSubtitleMode = 'auto' | 'domicile' | 'birthplace' | 'none';
+
 type Settings = {
 	autoSync: boolean;
 	photosWifiOnly: boolean;
 	vocab?: Vocab;
 	showHijri: boolean;
 	showJavanese: boolean;
+	cardSubtitle: CardSubtitleMode;
 };
 
-const DEFAULTS: Settings = { autoSync: true, photosWifiOnly: false, showHijri: true, showJavanese: true };
+const DEFAULTS: Settings = { autoSync: true, photosWifiOnly: false, showHijri: true, showJavanese: true, cardSubtitle: 'auto' };
 
 function load(): Settings {
 	if (typeof localStorage === 'undefined') return DEFAULTS;
@@ -54,6 +57,12 @@ class SettingsStore {
 	}
 	set showJavanese(v: boolean) {
 		this.update({ showJavanese: v });
+	}
+	get cardSubtitle(): CardSubtitleMode {
+		return this.s.cardSubtitle ?? 'auto';
+	}
+	set cardSubtitle(v: CardSubtitleMode) {
+		this.update({ cardSubtitle: v });
 	}
 
 	private update(p: Partial<Settings>) {

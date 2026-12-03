@@ -18,7 +18,7 @@
 	import { personContext, search } from '#lib/search/search.js';
 	import { fullName } from '#lib/model/names.js';
 	import { sortKey } from '#lib/model/fuzzy-date.js';
-	import { descendantIds } from '#lib/model/graph.js';
+	import { childrenOf, descendantIds, parentsOf, spousesOf } from '#lib/model/graph.js';
 	import { deceasedLabel, lifeSpan } from '#lib/format.js';
 	import { newId, upsert } from '#lib/db/plan.js';
 	import type { Person } from '#lib/model/types.js';
@@ -53,6 +53,8 @@
 		return [...s].sort();
 	});
 	const branch = $derived(branchOf ? new Set([branchOf, ...descendantIds(g, branchOf)]) : null);
+	const isUnlinked = (id: string) => !parentsOf(g, id).length && !spousesOf(g, id).length && !childrenOf(g, id).length;
+	const unlinkedCount = $derived([...g.persons.keys()].filter(isUnlinked).length);
 
 	const list = $derived.by(() => {
 		let people: Person[];
@@ -71,6 +73,7 @@
 		return people.filter((p) => {
 			if (status === 'living' && !p.living) return false;
 			if (status === 'deceased' && p.living) return false;
+			if (status === 'unlinked' && !isUnlinked(p.id)) return false;
 			if (sex !== 'all' && p.sex !== sex) return false;
 			if (branch && !branch.has(p.id)) return false;
 			if (region !== 'all') {
@@ -94,7 +97,22 @@
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<div>
 			<h1 class="text-2xl font-semibold tracking-tight">{m.nav_people()}</h1>
-			<p class="text-sm text-muted-foreground">{m.n_results({ n: list.length })}</p>
+			<div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+				<span>{m.n_results({ n: list.length })}</span>
+				{#if unlinkedCount > 0 && status !== 'unlinked'}
+					<span>·</span>
+					<button
+						type="button"
+						class="text-primary hover:underline"
+						onclick={() => {
+							status = 'unlinked';
+							filtersOpen = true;
+						}}
+					>
+						{m.unlinked_count({ n: unlinkedCount })}
+					</button>
+				{/if}
+			</div>
 		</div>
 		<Button onclick={() => (formOpen = true)}><UserPlus />{m.add_person()}</Button>
 	</div>
@@ -145,12 +163,13 @@
 		<div class="{filtersOpen ? 'grid' : 'hidden'} grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:flex sm:flex-wrap sm:items-center">
 			<Select.Root type="single" bind:value={status}>
 				<Select.Trigger size="sm" class="w-full sm:w-auto">
-					{status === 'living' ? m.living() : status === 'deceased' ? m.deceased() : m.all_status()}
+					{status === 'living' ? m.living() : status === 'deceased' ? m.deceased() : status === 'unlinked' ? m.filter_unlinked() : m.all_status()}
 				</Select.Trigger>
 				<Select.Content>
 					<Select.Item value="all">{m.all_status()}</Select.Item>
 					<Select.Item value="living">{m.living()}</Select.Item>
 					<Select.Item value="deceased">{m.deceased()}</Select.Item>
+					<Select.Item value="unlinked">{m.filter_unlinked()}</Select.Item>
 				</Select.Content>
 			</Select.Root>
 			<Select.Root type="single" bind:value={sex}>

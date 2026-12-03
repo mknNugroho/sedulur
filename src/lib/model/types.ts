@@ -25,6 +25,8 @@ export type Person = {
 	death?: { date?: FuzzyDate; placeId?: string; burialPlaceId?: string };
 	living: boolean;
 	photoMediaId?: string;
+	domicile?: string;
+	address?: string;
 	bio?: string;
 	contacts?: { phone?: string; email?: string; social?: string };
 	tags?: string[];

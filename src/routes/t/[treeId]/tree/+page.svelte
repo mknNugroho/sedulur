@@ -35,7 +35,7 @@
 	import type { Tree } from '#lib/model/types.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { current } from '#lib/stores/tree.svelte.js';
-	import { settings } from '#lib/stores/settings.svelte.js';
+	import { settings, type CardSubtitleMode } from '#lib/stores/settings.svelte.js';
 	import { kinshipTerm, relate } from '#lib/kinship/kinship.js';
 	import { fullName } from '#lib/model/names.js';
 	import { lifeSpan } from '#lib/format.js';
@@ -223,6 +223,23 @@
 					<span class="hidden lg:inline">{m.tree_back_home({ name: fullName(homePerson) })}</span>
 				</Button>
 			{/if}
+			<Select.Root type="single" value={settings.cardSubtitle} onValueChange={(v) => (settings.cardSubtitle = v as CardSubtitleMode)}>
+				<Select.Trigger size="sm" class="hidden sm:inline-flex">
+					{settings.cardSubtitle === 'domicile'
+						? m.card_sub_domicile()
+						: settings.cardSubtitle === 'birthplace'
+							? m.card_sub_birthplace()
+							: settings.cardSubtitle === 'none'
+								? m.card_sub_none()
+								: m.card_sub_auto()}
+				</Select.Trigger>
+				<Select.Content>
+					<Select.Item value="auto">{m.card_sub_auto()}</Select.Item>
+					<Select.Item value="domicile">{m.card_sub_domicile()}</Select.Item>
+					<Select.Item value="birthplace">{m.card_sub_birthplace()}</Select.Item>
+					<Select.Item value="none">{m.card_sub_none()}</Select.Item>
+				</Select.Content>
+			</Select.Root>
 			<Button
 				variant={branchOnly ? 'default' : 'outline'}
 				size="sm"
@@ -369,6 +386,7 @@
 					{mainId}
 					{orientation}
 					{highlightIds}
+					subtitleMode={settings.cardSubtitle}
 					ancestry={+depth}
 					progeny={+depth}
 					onselect={(id) => {

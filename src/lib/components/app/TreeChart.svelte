@@ -9,6 +9,7 @@
 	import type { Graph } from '#lib/model/graph.js';
 	import { fullName, initials } from '#lib/model/names.js';
 	import { deceasedLabel, lifeSpan } from '#lib/format.js';
+	import type { CardSubtitleMode } from '#lib/stores/settings.svelte.js';
 	import type { Person } from '#lib/model/types.js';
 	import { mediaUrl } from '#lib/sync/media.js';
 	import { mode } from 'mode-watcher';
@@ -23,7 +24,8 @@
 		onselect,
 		ancestry = 3,
 		progeny = 3,
-		highlightIds = []
+		highlightIds = [],
+		subtitleMode = 'auto'
 	}: {
 		treeId?: string;
 		homeId?: string;
@@ -34,6 +36,7 @@
 		ancestry?: number;
 		progeny?: number;
 		highlightIds?: string[];
+		subtitleMode?: CardSubtitleMode;
 	} = $props();
 
 	let el: HTMLDivElement;
@@ -60,6 +63,13 @@
 		if (!placeId) return '';
 		const pl = g.places.get(placeId);
 		return pl ? pl.adminArea?.regency || pl.name || '' : '';
+	}
+
+	function cardSubtitle(g: Graph, p: Person): string {
+		if (subtitleMode === 'none') return '';
+		if (subtitleMode === 'domicile') return p.domicile || '';
+		if (subtitleMode === 'birthplace') return shortPlace(g, p.birth?.placeId);
+		return p.domicile || shortPlace(g, p.birth?.placeId);
 	}
 
 	function toData(g: Graph) {
@@ -90,7 +100,7 @@
 				nickname: p.nickname?.[0] ?? '',
 				initials: initials(p),
 				years: lifeSpan(p),
-				place: shortPlace(g, p.birth?.placeId),
+				place: cardSubtitle(g, p),
 				living: p.living,
 				isHome: p.id === homeId
 			},
@@ -279,6 +289,7 @@
 		const depthP = progeny;
 		const orient = orientation;
 		const _photos = photoUrls;
+		const _subMode = subtitleMode;
 		const hi = highlightSet;
 		if (!chart) return;
 		chart.setShowSiblingsOfMain?.(depthA > 0);

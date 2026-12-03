@@ -86,6 +86,8 @@
 				return m.living();
 			case 'photoMediaId':
 				return m.history_photo();
+			case 'domicile':
+				return m.domicile();
 			case 'bio':
 				return m.biography();
 			case 'contacts':
@@ -111,7 +113,7 @@
 			case 'name':
 				return m.place_name();
 			case 'address':
-				return m.full_address();
+				return kind === 'person' ? m.home_address() : m.full_address();
 			case 'adminArea':
 				return m.area_details();
 			case 'type':
