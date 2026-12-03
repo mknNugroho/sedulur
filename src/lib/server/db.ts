@@ -52,9 +52,18 @@ const SCHEMA_STATEMENTS = [
 let schemaReady: Promise<void> | null = null;
 
 export async function getDb(event: RequestEvent): Promise<D1Database> {
-	const db = event.platform?.env?.DB;
+	let db = event.platform?.env?.DB;
 	if (!db) {
-		error(503, 'Database D1 (binding: DB) belum dikonfigurasi di Cloudflare.');
+		try {
+			const cf = (await import('cloudflare:workers')) as { env?: { DB?: D1Database } };
+			db = cf.env?.DB;
+		} catch {
+			// not running inside cloudflare workers runtime
+		}
+	}
+	if (!db) {
+		const keys = Object.keys((event.platform?.env ?? {}) as Record<string, unknown>);
+		error(503, `Database D1 (binding: DB) belum dikonfigurasi di Cloudflare. Keys: [${keys.join(', ')}]`);
 	}
 	schemaReady ??= (async () => {
 		await db.batch(SCHEMA_STATEMENTS.map((sql) => db.prepare(sql)));
@@ -66,8 +75,14 @@ export async function getDb(event: RequestEvent): Promise<D1Database> {
 	return db;
 }
 
-export function getMediaBucket(event: RequestEvent): R2Bucket | null {
-	return event.platform?.env?.MEDIA ?? null;
+export async function getMediaBucket(event: RequestEvent): Promise<R2Bucket | null> {
+	if (event.platform?.env?.MEDIA) return event.platform.env.MEDIA;
+	try {
+		const cf = (await import('cloudflare:workers')) as { env?: { MEDIA?: R2Bucket } };
+		return cf.env?.MEDIA ?? null;
+	} catch {
+		return null;
+	}
 }
 
 export async function requireAuth(event: RequestEvent, checkCsrf = false): Promise<{ session: Session; db: D1Database }> {

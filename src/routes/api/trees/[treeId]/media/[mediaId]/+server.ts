@@ -14,7 +14,7 @@ export const GET: RequestHandler = async (event) => {
 	const { treeId, mediaId } = event.params;
 	await requireRole(db, treeId, session.email, ['owner', 'writer', 'reader']);
 
-	const bucket = getMediaBucket(event);
+	const bucket = await getMediaBucket(event);
 	if (!bucket) error(404, 'media_not_configured');
 
 	const obj = await bucket.get(objectKey(treeId, mediaId, event.url.searchParams.get('variant')));
@@ -33,7 +33,7 @@ export const PUT: RequestHandler = async (event) => {
 	const { treeId, mediaId } = event.params;
 	await requireRole(db, treeId, session.email, ['owner', 'writer']);
 
-	const bucket = getMediaBucket(event);
+	const bucket = await getMediaBucket(event);
 	if (!bucket) return json({ error: 'media_not_configured' }, { status: 501 });
 
 	const contentType = event.request.headers.get('content-type') ?? '';
