@@ -178,3 +178,38 @@ export function placeUsage(g: Graph, placeId: string): { person: Person; role: '
 	}
 	return out;
 }
+
+export function extractBranch(g: Graph, rootId: string): Graph {
+	const td = emptyTreeData();
+	if (!g.persons.has(rootId)) return buildGraph(td);
+
+	const ids = descendantsOf(g, rootId);
+	for (const pid of [...ids]) {
+		for (const sp of spousesOf(g, pid)) ids.add(sp.id);
+	}
+
+	const placeIds = new Set<string>();
+	for (const pid of ids) {
+		const p = g.persons.get(pid);
+		if (!p) continue;
+		td.persons.set(pid, p);
+		if (p.birth?.placeId) placeIds.add(p.birth.placeId);
+		if (p.death?.placeId) placeIds.add(p.death.placeId);
+		if (p.death?.burialPlaceId) placeIds.add(p.death.burialPlaceId);
+	}
+
+	for (const f of g.families.values()) {
+		const partnerIds = f.partnerIds.filter((pid) => ids.has(pid));
+		const children = f.children.filter((c) => ids.has(c.personId));
+		if (!partnerIds.length && !children.length) continue;
+		td.families.set(f.id, { ...f, partnerIds, children });
+		if (f.marriage?.placeId) placeIds.add(f.marriage.placeId);
+	}
+
+	for (const plId of placeIds) {
+		const pl = g.places.get(plId);
+		if (pl) td.places.set(plId, pl);
+	}
+
+	return buildGraph(td);
+}

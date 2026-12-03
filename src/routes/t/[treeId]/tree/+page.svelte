@@ -2,21 +2,36 @@
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
 	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import House from '@lucide/svelte/icons/house';
 	import Printer from '@lucide/svelte/icons/printer';
 	import UserPlus from '@lucide/svelte/icons/user-plus';
+	import GitFork from '@lucide/svelte/icons/git-fork';
+	import Download from '@lucide/svelte/icons/download';
+	import CopyPlus from '@lucide/svelte/icons/copy-plus';
+	import { ulid } from 'ulid';
+	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import AddRelativeDialog from '#lib/components/app/AddRelativeDialog.svelte';
 	import TreeChart from '#lib/components/app/TreeChart.svelte';
 	import PersonPicker from '#lib/components/app/PersonPicker.svelte';
 	import PersonAvatar from '#lib/components/app/PersonAvatar.svelte';
-	import type { RelativeKind } from '#lib/db/plan.js';
-	import { childrenOf, parentsOf, spousesOf } from '#lib/model/graph.js';
+	import { upsert, type RelativeKind } from '#lib/db/plan.js';
+	import { commit, type Change } from '#lib/db/ops.js';
+	import { db } from '#lib/db/db.js';
+	import { createRemoteTree } from '#lib/sync/engine.js';
+	import { exportGedcom } from '#lib/gedcom/gedcom.js';
+	import { childrenOf, extractBranch, parentsOf, spousesOf } from '#lib/model/graph.js';
+	import type { Tree } from '#lib/model/types.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
 	import { current } from '#lib/stores/tree.svelte.js';
 	import { settings } from '#lib/stores/settings.svelte.js';
 	import { kinshipTerm } from '#lib/kinship/kinship.js';
@@ -35,11 +50,86 @@
 	let picked = $state<string | undefined>();
 	let addOpen = $state(false);
 	let addKind = $state<RelativeKind>('spouse');
+	let branchOnly = $state(false);
+	let copyOpen = $state(false);
+	let copyName = $state('');
+	let copying = $state(false);
 	let chartRef = $state<{ fitSync: (forPrint?: boolean) => void } | null>(null);
+
+	const branchGraph = $derived(mainId ? extractBranch(g, mainId) : g);
+	const activeGraph = $derived(branchOnly ? branchGraph : g);
 
 	function handlePrint() {
 		chartRef?.fitSync(true);
 		requestAnimationFrame(() => print());
+	}
+
+	function downloadFile(content: string, filename: string, type: string) {
+		const a = Object.assign(document.createElement('a'), {
+			href: URL.createObjectURL(new Blob([content], { type })),
+			download: filename
+		});
+		a.click();
+		setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+	}
+
+	function exportBranchGedcom() {
+		if (!mainId || !selected) return;
+		const slug = fullName(selected).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+		downloadFile(exportGedcom(branchGraph), `${slug}-cabang.ged`, 'text/plain');
+	}
+
+	function exportBranchJson() {
+		if (!mainId || !selected) return;
+		const slug = fullName(selected).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+		const data = {
+			tree: current.tree?.name,
+			focus: fullName(selected),
+			persons: [...branchGraph.persons.values()],
+			families: [...branchGraph.families.values()],
+			places: [...branchGraph.places.values()]
+		};
+		downloadFile(JSON.stringify(data, null, 2), `${slug}-cabang.json`, 'application/json');
+	}
+
+	function openCopyBranch() {
+		if (!selected) return;
+		copyName = m.branch_default_name({ name: fullName(selected) });
+		copyOpen = true;
+	}
+
+	async function createFromBranch(e: SubmitEvent) {
+		e.preventDefault();
+		if (!mainId || !copyName.trim() || copying) return;
+		copying = true;
+		const tree: Tree = {
+			id: ulid(),
+			name: copyName.trim(),
+			homePersonId: mainId,
+			role: 'local',
+			createdAt: Date.now(),
+			lastOpenedAt: Date.now()
+		};
+		try {
+			const created =
+				auth.status === 'signed-in' && auth.isApproved
+					? await createRemoteTree(tree, auth.user?.email)
+					: (await db.trees.put(tree), tree);
+
+			const changes: Change[] = [
+				...[...branchGraph.places.values()].map((pl) => upsert('place', undefined, pl)),
+				...[...branchGraph.persons.values()].map((p) => upsert('person', undefined, p)),
+				...[...branchGraph.families.values()].map((f) => upsert('family', undefined, f))
+			];
+			await commit(created.id, changes);
+			copyOpen = false;
+			await goto(`/t/${created.id}`);
+		} catch (err) {
+			toast.error(m.create_tree_failed());
+			console.error(err);
+		} finally {
+			copying = false;
+		}
 	}
 
 	$effect(() => {
@@ -120,7 +210,34 @@
 					<span class="hidden lg:inline">{m.tree_back_home({ name: fullName(homePerson) })}</span>
 				</Button>
 			{/if}
-			<Button variant="ghost" size="sm" class="hidden sm:inline-flex" onclick={handlePrint}><Printer />{m.print()}</Button>
+			<Button
+				variant={branchOnly ? 'default' : 'outline'}
+				size="sm"
+				title={m.branch_only()}
+				onclick={() => (branchOnly = !branchOnly)}
+			>
+				<GitFork />
+				<span class="hidden md:inline">{m.branch_only()}</span>
+			</Button>
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props })}
+						<Button {...props} variant="ghost" size="sm">
+							<Printer />
+							<span class="hidden sm:inline">{m.print()}</span>
+						</Button>
+					{/snippet}
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content align="start">
+					<DropdownMenu.Item onclick={handlePrint}><Printer />{m.branch_print()}</DropdownMenu.Item>
+					<DropdownMenu.Item onclick={exportBranchGedcom}><Download />{m.branch_export_ged()}</DropdownMenu.Item>
+					<DropdownMenu.Item onclick={exportBranchJson}><Download />{m.branch_export_json()}</DropdownMenu.Item>
+					{#if auth.status !== 'signed-in' || auth.isApproved}
+						<DropdownMenu.Separator />
+						<DropdownMenu.Item onclick={openCopyBranch}><CopyPlus />{m.branch_copy_title()}</DropdownMenu.Item>
+					{/if}
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
 			{#if selected}
 				<div class="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
 					<PersonAvatar person={selected} class="size-8" />
@@ -157,10 +274,10 @@
 				bind:this={chartRef}
 				treeId={current.id}
 				{homeId}
-				graph={g}
+				graph={activeGraph}
 				{mainId}
 				{orientation}
-				ancestry={+depth}
+				ancestry={branchOnly ? 0 : +depth}
 				progeny={+depth}
 				onselect={(id) => {
 					if (id === mainId) void goto(`/t/${current.id}/p/${id}`);
@@ -178,6 +295,27 @@
 		</div>
 		{#if selected && current.canEdit}
 			<AddRelativeDialog bind:open={addOpen} personId={selected.id} kind={addKind} />
+		{/if}
+		{#if selected}
+			<Dialog.Root bind:open={copyOpen}>
+				<Dialog.Content class="sm:max-w-md">
+					<Dialog.Header>
+						<Dialog.Title>{m.branch_copy_title()}</Dialog.Title>
+						<Dialog.Description>{m.branch_copy_desc({ name: fullName(selected) })}</Dialog.Description>
+					</Dialog.Header>
+					<form onsubmit={createFromBranch} class="space-y-4">
+						<Field.Field>
+							<Field.Label for="branch-tree-name">{m.tree_name()}</Field.Label>
+							<Input id="branch-tree-name" bind:value={copyName} required />
+						</Field.Field>
+						<Dialog.Footer>
+							<Button type="submit" disabled={copying || !copyName.trim()}>
+								{#if copying}<Spinner />{/if}{m.create()}
+							</Button>
+						</Dialog.Footer>
+					</form>
+				</Dialog.Content>
+			</Dialog.Root>
 		{/if}
 	{/if}
 </div>
