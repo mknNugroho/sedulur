@@ -1,0 +1,292 @@
+<script lang="ts">
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as Select from '#lib/components/ui/select/index.js';
+	import * as Item from '#lib/components/ui/item/index.js';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import Download from '@lucide/svelte/icons/download';
+	import Upload from '@lucide/svelte/icons/upload';
+	import UserPlus from '@lucide/svelte/icons/user-plus';
+	import CloudUpload from '@lucide/svelte/icons/cloud-upload';
+	import { goto } from '$app/navigation';
+	import { toast } from 'svelte-sonner';
+	import { current } from '#lib/stores/tree.svelte.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
+	import { sync } from '#lib/sync/manager.svelte.js';
+	import { db } from '#lib/db/db.js';
+	import { commit, exportRows, type Change } from '#lib/db/ops.js';
+	import { upsert } from '#lib/db/plan.js';
+	import { forgetLocalTree, listMembers, removeMember, shareTree, updateManifest, uploadLocalTree } from '#lib/sync/engine.js';
+	import type { Permission } from '#lib/drive/drive.js';
+	import { exportGedcom, importGedcom } from '#lib/gedcom/gedcom.js';
+	import { CSV_TEMPLATE, importCsv } from '#lib/gedcom/csv.js';
+	import type { TreeData } from '#lib/model/graph.js';
+	import { m } from '#lib/paraglide/messages.js';
+
+	const tree = $derived(current.tree);
+	let name = $state('');
+	$effect(() => {
+		name = current.tree?.name ?? '';
+	});
+
+	let members = $state<Permission[] | null>(null);
+	let inviteEmail = $state('');
+	let inviteRole = $state<'writer' | 'reader'>('reader');
+	let inviting = $state(false);
+	let forgetOpen = $state(false);
+	let includePrivate = $state(false);
+	let pending = $state<(TreeData & { warnings: string[]; source: string }) | null>(null);
+	let importing = $state(false);
+	let fileInput = $state<HTMLInputElement>()!;
+
+	$effect(() => {
+		if (tree?.driveFolderId && tree.role === 'owner' && members === null && auth.online) void loadMembers();
+	});
+
+	async function loadMembers() {
+		try {
+			members = tree ? await listMembers(tree) : [];
+		} catch {
+			members = [];
+		}
+	}
+
+	async function rename(e: SubmitEvent) {
+		e.preventDefault();
+		if (!tree || !name.trim()) return;
+		await db.trees.update(tree.id, { name: name.trim() });
+		try {
+			await updateManifest(tree, { name: name.trim() });
+		} catch {
+			toast.warning(m.rename_offline());
+			return;
+		}
+		toast.success(m.saved());
+	}
+
+	async function invite(e: SubmitEvent) {
+		e.preventDefault();
+		if (!tree || !inviteEmail.trim()) return;
+		inviting = true;
+		try {
+			await shareTree(tree, inviteEmail.trim(), inviteRole, m.invite_message({ name: tree.name, url: location.origin }));
+			toast.success(m.invited({ email: inviteEmail.trim() }));
+			inviteEmail = '';
+			await loadMembers();
+		} catch (err) {
+			toast.error(m.invite_failed());
+			console.error(err);
+		} finally {
+			inviting = false;
+		}
+	}
+
+	async function kick(p: Permission) {
+		if (!tree) return;
+		await removeMember(tree, p);
+		await loadMembers();
+	}
+
+	function download(content: string | Blob, filename: string, type: string) {
+		const blob = content instanceof Blob ? content : new Blob([content], { type });
+		const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: filename });
+		a.click();
+		setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+	}
+
+	const slug = $derived((tree?.name ?? 'silsilah').toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+
+	async function exportJson() {
+		if (!tree) return;
+		const rows = await exportRows(tree.id);
+		download(JSON.stringify({ format: 'sedulur-export', tree: { id: tree.id, name: tree.name }, exportedAt: new Date().toISOString(), rows }, null, 2), `${slug}.json`, 'application/json');
+	}
+
+	async function pickFile() {
+		const f = fileInput.files?.[0];
+		fileInput.value = '';
+		if (!f) return;
+		const text = await f.text();
+		try {
+			const data = f.name.toLowerCase().endsWith('.csv') ? importCsv(text) : importGedcom(text);
+			pending = { ...data, source: f.name };
+		} catch {
+			toast.error(m.import_failed());
+		}
+	}
+
+	async function runImport() {
+		if (!pending || !tree) return;
+		importing = true;
+		try {
+			const changes: Change[] = [
+				...[...pending.places.values()].map((x) => upsert('place', undefined, x)),
+				...[...pending.persons.values()].map((x) => upsert('person', undefined, x)),
+				...[...pending.families.values()].map((x) => upsert('family', undefined, x)),
+				...[...pending.events.values()].map((x) => upsert('event', undefined, x))
+			];
+			for (let i = 0; i < changes.length; i += 400) await commit(tree.id, changes.slice(i, i + 400));
+			toast.success(m.imported({ n: pending.persons.size }));
+			pending = null;
+			sync.schedule(500);
+			await goto(`/t/${tree.id}/people`);
+		} finally {
+			importing = false;
+		}
+	}
+
+	async function moveToDrive() {
+		if (!tree) return;
+		try {
+			await uploadLocalTree(tree, auth.user?.email);
+			toast.success(m.moved_to_drive());
+			void sync.syncNow();
+		} catch {
+			toast.error(m.create_tree_failed());
+		}
+	}
+
+	async function forget() {
+		if (!tree) return;
+		const id = tree.id;
+		current.close();
+		await forgetLocalTree(id);
+		await goto('/');
+	}
+
+	const roleLabel = (r: string) => ({ owner: m.role_owner(), writer: m.role_writer(), reader: m.role_reader(), commenter: m.role_reader(), local: m.role_local() })[r] ?? r;
+</script>
+
+<div class="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6">
+	<h1 class="text-2xl font-semibold tracking-tight">{m.nav_tree_settings()}</h1>
+
+	{#if tree}
+		<Card.Root>
+			<Card.Header>
+				<Card.Title>{m.general()}</Card.Title>
+				<Card.Description>{m.your_role()}: {roleLabel(tree.role)}{tree.ownerEmail ? ` · ${m.owner()}: ${tree.ownerEmail}` : ''}</Card.Description>
+			</Card.Header>
+			<Card.Content class="space-y-4">
+				<form onsubmit={rename} class="flex gap-2">
+					<Input bind:value={name} disabled={tree.role === 'reader'} aria-label={m.tree_name()} autocapitalize="words" autocomplete="off" />
+					<Button type="submit" variant="outline" disabled={tree.role === 'reader' || name.trim() === tree.name}>{m.save()}</Button>
+				</form>
+				{#if tree.driveFolderId}
+					<Button variant="link" class="px-0" href={`https://drive.google.com/drive/folders/${tree.driveFolderId}`} target="_blank" rel="noopener"><ExternalLink />{m.open_in_drive()}</Button>
+				{:else if auth.status === 'signed-in'}
+					<div class="rounded-lg border border-dashed p-3 text-sm">
+						<p class="mb-2">{m.local_tree_note()}</p>
+						<Button size="sm" onclick={moveToDrive}><CloudUpload />{m.move_to_drive()}</Button>
+					</div>
+				{:else}
+					<p class="text-sm text-muted-foreground">{m.local_tree_login()}</p>
+				{/if}
+			</Card.Content>
+		</Card.Root>
+
+		{#if tree.role === 'owner' && tree.driveFolderId}
+			<Card.Root>
+				<Card.Header>
+					<Card.Title>{m.members()}</Card.Title>
+					<Card.Description>{m.members_desc()}</Card.Description>
+				</Card.Header>
+				<Card.Content class="space-y-4">
+					<form onsubmit={invite} class="flex flex-wrap gap-2">
+						<Input type="email" inputmode="email" autocapitalize="none" autocomplete="email" spellcheck="false" enterkeyhint="send" required bind:value={inviteEmail} placeholder="email@gmail.com" class="min-w-48 flex-1" />
+						<Select.Root type="single" bind:value={inviteRole}>
+							<Select.Trigger class="w-36">{inviteRole === 'writer' ? m.role_writer() : m.role_reader()}</Select.Trigger>
+							<Select.Content>
+								<Select.Item value="reader">{m.role_reader()}</Select.Item>
+								<Select.Item value="writer">{m.role_writer()}</Select.Item>
+							</Select.Content>
+						</Select.Root>
+						<Button type="submit" disabled={inviting}><UserPlus />{m.invite()}</Button>
+					</form>
+					<p class="text-xs text-muted-foreground">{m.role_help()}</p>
+					<Item.Group class="gap-1">
+						{#each members ?? [] as p (p.id)}
+							<Item.Root size="sm" variant="outline">
+								<Item.Content>
+									<Item.Title>{p.displayName ?? p.emailAddress ?? p.type}</Item.Title>
+									<Item.Description>{p.emailAddress}</Item.Description>
+								</Item.Content>
+								<Item.Actions>
+									<Badge variant="secondary">{roleLabel(p.role)}</Badge>
+									{#if p.role !== 'owner'}<Button size="sm" variant="ghost" onclick={() => kick(p)}>{m.remove()}</Button>{/if}
+								</Item.Actions>
+							</Item.Root>
+						{/each}
+					</Item.Group>
+				</Card.Content>
+			</Card.Root>
+		{/if}
+
+		<Card.Root id="import">
+			<Card.Header>
+				<Card.Title>{m.import_export()}</Card.Title>
+				<Card.Description>{m.import_export_desc()}</Card.Description>
+			</Card.Header>
+			<Card.Content class="space-y-4">
+				<div class="flex flex-wrap gap-2">
+					<Button variant="outline" onclick={() => download(exportGedcom(current.graph, { includePrivate }), `${slug}.ged`, 'text/plain')}><Download />GEDCOM 7</Button>
+					<Button variant="outline" onclick={exportJson}><Download />JSON</Button>
+				</div>
+				<Field.Field orientation="horizontal">
+					<Switch id="inc-private" bind:checked={includePrivate} />
+					<Field.Label for="inc-private">{m.include_private()}</Field.Label>
+				</Field.Field>
+				{#if current.canEdit}
+					<div class="flex flex-wrap gap-2 border-t pt-4">
+						<input bind:this={fileInput} type="file" accept=".ged,.gedcom,.csv,text/csv" class="hidden" onchange={pickFile} />
+						<Button onclick={() => fileInput.click()}><Upload />{m.import_file()}</Button>
+						<Button variant="ghost" onclick={() => download(CSV_TEMPLATE, 'template-sedulur.csv', 'text/csv')}><Download />{m.csv_template()}</Button>
+					</div>
+				{/if}
+			</Card.Content>
+		</Card.Root>
+
+		<Card.Root class="border-destructive/40">
+			<Card.Header>
+				<Card.Title>{m.danger_zone()}</Card.Title>
+				<Card.Description>{tree.role === 'local' ? m.forget_local_desc() : m.forget_desc()}</Card.Description>
+			</Card.Header>
+			<Card.Content><Button variant="destructive" onclick={() => (forgetOpen = true)}>{m.forget_tree()}</Button></Card.Content>
+		</Card.Root>
+	{/if}
+</div>
+
+<AlertDialog.Root open={!!pending} onOpenChange={(o) => !o && (pending = null)}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{m.import_confirm({ file: pending?.source ?? '' })}</AlertDialog.Title>
+			<AlertDialog.Description>
+				{m.import_summary({ persons: pending?.persons.size ?? 0, families: pending?.families.size ?? 0, places: pending?.places.size ?? 0 })}
+			</AlertDialog.Description>
+		</AlertDialog.Header>
+		{#if pending?.warnings.length}
+			<ul class="max-h-40 overflow-y-auto text-xs text-muted-foreground">{#each pending.warnings as w, i (i)}<li>{w}</li>{/each}</ul>
+		{/if}
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{m.cancel()}</AlertDialog.Cancel>
+			<AlertDialog.Action onclick={runImport} disabled={importing}>{importing ? m.processing() : m.import_data()}</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
+
+<AlertDialog.Root bind:open={forgetOpen}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{m.forget_tree_q()}</AlertDialog.Title>
+			<AlertDialog.Description>{tree?.role === 'local' ? m.forget_local_desc() : m.forget_desc()}</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{m.cancel()}</AlertDialog.Cancel>
+			<AlertDialog.Action onclick={forget}>{m.forget_tree()}</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

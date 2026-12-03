@@ -1,0 +1,17 @@
+declare global {
+	namespace App {
+		interface Platform {
+			env: Env & {
+				GOOGLE_CLIENT_ID?: string;
+				GOOGLE_CLIENT_SECRET?: string;
+				GOOGLE_APP_ID?: string;
+				GOOGLE_API_KEY?: string;
+				SESSION_SECRET?: string;
+			};
+			ctx: ExecutionContext;
+			caches: CacheStorage & { default: Cache };
+		}
+	}
+}
+
+export {};

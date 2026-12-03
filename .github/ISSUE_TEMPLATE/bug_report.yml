@@ -1,0 +1,50 @@
+name: Bug report
+description: Report something that does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a tree and go to ...
+        2. ...
+        3. See error ...
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Area
+      options:
+        - Tree view / people / profiles
+        - Search
+        - Map / places
+        - Dates / calendars (Hijri, Javanese)
+        - Relationship calculator
+        - Google Drive sync / sharing
+        - Import / export (GEDCOM, CSV)
+        - Self-hosting / deploy
+        - Other
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: Android 15 / Chrome 142, iPhone / Safari 19, installed PWA
+  - type: input
+    id: version
+    attributes:
+      label: Sedulur version or commit
+      description: Leave empty if you use sedulur.solusikoding.com.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console output or screenshots
+      description: Remove names, dates, and other personal data of your relatives first.
