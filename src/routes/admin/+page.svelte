@@ -7,13 +7,18 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
+	import DonutChart from '#lib/components/app/DonutChart.svelte';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import ShieldAlert from '@lucide/svelte/icons/shield-alert';
 	import Users from '@lucide/svelte/icons/users';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
+	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
+	import TreeDeciduous from '@lucide/svelte/icons/tree-deciduous';
+	import UserRound from '@lucide/svelte/icons/user-round';
 	import { toast } from 'svelte-sonner';
 	import { auth, type UserRole, type UserStatus } from '#lib/stores/auth.svelte.js';
-	import { relativeTime } from '#lib/format.js';
+	import { relativeTime, sexLabel } from '#lib/format.js';
+	import { loc } from '#lib/i18n.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	type AdminUser = {
@@ -40,23 +45,69 @@
 		createdAt: number;
 	};
 
-	type Filter = 'all' | 'pending' | 'approved' | 'blocked';
-	type Tab = 'users' | 'otp';
+	type AdminTree = {
+		id: string;
+		name: string;
+		ownerEmail: string;
+		memberCount: number;
+		personCount: number;
+		livingCount: number;
+		deceasedCount: number;
+		createdAt: number;
+		updatedAt: number;
+	};
 
-	let tab = $state<Tab>('users');
+	type AdminPerson = {
+		id: string;
+		treeId: string;
+		treeName: string;
+		name: string;
+		sex: 'M' | 'F' | 'U';
+		living: boolean;
+		birthYear?: number;
+		privacy: 'family' | 'private';
+		createdAt: number;
+	};
+
+	type Insights = {
+		trees: AdminTree[];
+		people: AdminPerson[];
+		charts: {
+			sex: { male: number; female: number; unknown: number };
+			living: { living: number; deceased: number };
+			providers: Record<string, number>;
+			suggestions: Record<string, number>;
+			otp: Record<string, number>;
+			activity7d: Array<{ dateMs: number; count: number }>;
+		};
+	};
+
+	type Filter = 'all' | 'pending' | 'approved' | 'blocked';
+	type PeopleFilter = 'all' | 'living' | 'deceased';
+	type Tab = 'overview' | 'users' | 'trees' | 'people' | 'otp';
+
+	let tab = $state<Tab>('overview');
 	let users = $state<AdminUser[] | null>(null);
 	let otpLogs = $state<OtpLog[] | null>(null);
+	let insights = $state<Insights | null>(null);
 	let stats = $state({ trees: 0, members: 0 });
 	let loading = $state(false);
 	let busyEmail = $state<string | null>(null);
 	let filter = $state<Filter>('all');
 	let query = $state('');
+	let treeQuery = $state('');
+	let peopleQuery = $state('');
+	let peopleFilter = $state<PeopleFilter>('all');
 
 	async function load() {
 		if (!auth.isSuperadmin) return;
 		loading = true;
 		try {
-			const [usersRes, otpRes] = await Promise.all([fetch('/api/admin/users'), fetch('/api/admin/otp-logs')]);
+			const [usersRes, otpRes, insRes] = await Promise.all([
+				fetch('/api/admin/users'),
+				fetch('/api/admin/otp-logs'),
+				fetch('/api/admin/insights')
+			]);
 			if (!usersRes.ok) throw new Error(`${usersRes.status}`);
 			const data = (await usersRes.json()) as { users: AdminUser[]; stats: { trees: number; members: number } };
 			users = data.users;
@@ -66,6 +117,9 @@
 				otpLogs = otpData.logs;
 			} else {
 				otpLogs ??= [];
+			}
+			if (insRes.ok) {
+				insights = (await insRes.json()) as Insights;
 			}
 		} catch {
 			toast.error(m.load_failed());
@@ -102,6 +156,7 @@
 
 	const pendingCount = $derived((users ?? []).filter((u) => u.status === 'pending').length);
 	const activeCount = $derived((users ?? []).filter((u) => u.status === 'approved').length);
+	const totalPeopleCount = $derived(insights?.people.length ?? 0);
 
 	const filtered = $derived.by(() => {
 		const q = query.trim().toLowerCase();
@@ -118,15 +173,31 @@
 		});
 	});
 
-	const otpLabel: Record<OtpLog['status'], () => string> = {
-		sent: m.otp_st_sent,
-		failed: m.otp_st_failed,
-		verified: m.otp_st_verified,
-		expired: m.otp_st_expired
-	};
+	const filteredTrees = $derived.by(() => {
+		const q = treeQuery.trim().toLowerCase();
+		return (insights?.trees ?? []).filter(
+			(t) => !q || t.name.toLowerCase().includes(q) || t.ownerEmail.toLowerCase().includes(q)
+		);
+	});
 
-	const otpVariant = (s: OtpLog['status']): 'default' | 'secondary' | 'destructive' | 'outline' =>
-		s === 'verified' ? 'default' : s === 'sent' ? 'secondary' : s === 'failed' ? 'destructive' : 'outline';
+	const filteredPeople = $derived.by(() => {
+		const q = peopleQuery.trim().toLowerCase();
+		return (insights?.people ?? []).filter((p) => {
+			if (peopleFilter === 'living' && !p.living) return false;
+			if (peopleFilter === 'deceased' && p.living) return false;
+			if (!q) return true;
+			return p.name.toLowerCase().includes(q) || p.treeName.toLowerCase().includes(q);
+		});
+	});
+
+	const topTrees = $derived(
+		[...(insights?.trees ?? [])].sort((a, b) => b.personCount - a.personCount).slice(0, 6)
+	);
+	const maxTreePeople = $derived(Math.max(1, ...topTrees.map((t) => t.personCount)));
+	const maxActivity = $derived(Math.max(1, ...(insights?.charts.activity7d ?? []).map((d) => d.count)));
+
+	const shortDay = (ms: number) =>
+		new Intl.DateTimeFormat(loc(), { weekday: 'short' }).format(new Date(ms));
 
 	const statusLabel: Record<UserStatus, () => string> = {
 		pending: m.st_pending,
@@ -137,6 +208,16 @@
 
 	const statusVariant = (s: UserStatus): 'default' | 'secondary' | 'destructive' | 'outline' =>
 		s === 'pending' ? 'default' : s === 'approved' ? 'secondary' : s === 'rejected' ? 'destructive' : 'outline';
+
+	const otpLabel: Record<OtpLog['status'], () => string> = {
+		sent: m.otp_st_sent,
+		failed: m.otp_st_failed,
+		verified: m.otp_st_verified,
+		expired: m.otp_st_expired
+	};
+
+	const otpVariant = (s: OtpLog['status']): 'default' | 'secondary' | 'destructive' | 'outline' =>
+		s === 'verified' ? 'default' : s === 'sent' ? 'secondary' : s === 'failed' ? 'destructive' : 'outline';
 </script>
 
 <AppHeader />
@@ -187,22 +268,138 @@
 			</Card.Root>
 			<Card.Root>
 				<Card.Content class="p-4">
-					<p class="text-xs text-muted-foreground">{m.admin_stat_members()}</p>
-					<p class="mt-1 text-2xl font-semibold tabular-nums">{stats.members}</p>
+					<p class="text-xs text-muted-foreground">{m.admin_stat_people()}</p>
+					<p class="mt-1 text-2xl font-semibold tabular-nums">{totalPeopleCount}</p>
 				</Card.Content>
 			</Card.Root>
 		</div>
 
-		<div class="flex flex-wrap items-center gap-2 border-b pb-3">
+		<div class="flex flex-wrap items-center gap-1.5 border-b pb-3">
+			<Button size="sm" variant={tab === 'overview' ? 'default' : 'ghost'} onclick={() => (tab = 'overview')}>
+				<BarChart3 />{m.admin_tab_overview()}
+			</Button>
 			<Button size="sm" variant={tab === 'users' ? 'default' : 'ghost'} onclick={() => (tab = 'users')}>
-				<Users />{m.admin_tab_users()}
+				<Users />{m.admin_tab_users()}{#if pendingCount} ({pendingCount}){/if}
+			</Button>
+			<Button size="sm" variant={tab === 'trees' ? 'default' : 'ghost'} onclick={() => (tab = 'trees')}>
+				<TreeDeciduous />{m.admin_tab_trees()}
+			</Button>
+			<Button size="sm" variant={tab === 'people' ? 'default' : 'ghost'} onclick={() => (tab = 'people')}>
+				<UserRound />{m.admin_tab_people()}
 			</Button>
 			<Button size="sm" variant={tab === 'otp' ? 'default' : 'ghost'} onclick={() => (tab = 'otp')}>
 				<MessageCircle />{m.admin_tab_otp()}
 			</Button>
 		</div>
 
-		{#if tab === 'users'}
+		{#if tab === 'overview'}
+			{#if !insights || loading}
+				<div class="grid place-items-center py-16"><Spinner /></div>
+			{:else}
+				<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+					<Card.Root>
+						<Card.Content class="p-4 sm:p-5">
+							<DonutChart
+								title={m.admin_chart_sex()}
+								slices={[
+									{ label: m.sex_male(), value: insights.charts.sex.male, color: '#0284c7' },
+									{ label: m.sex_female(), value: insights.charts.sex.female, color: '#e11d48' },
+									{ label: m.sex_unknown(), value: insights.charts.sex.unknown, color: '#94a3b8' }
+								]}
+							/>
+						</Card.Content>
+					</Card.Root>
+
+					<Card.Root>
+						<Card.Content class="p-4 sm:p-5">
+							<DonutChart
+								title={m.admin_chart_living()}
+								slices={[
+									{ label: m.living(), value: insights.charts.living.living, color: '#10b981' },
+									{ label: m.deceased(), value: insights.charts.living.deceased, color: '#64748b' }
+								]}
+							/>
+						</Card.Content>
+					</Card.Root>
+
+					<Card.Root>
+						<Card.Content class="p-4 sm:p-5">
+							<DonutChart
+								title={m.admin_chart_provider()}
+								slices={[
+									{ label: 'Google', value: insights.charts.providers.google ?? 0, color: '#2563eb' },
+									{ label: 'WhatsApp', value: insights.charts.providers.whatsapp ?? 0, color: '#16a34a' }
+								]}
+							/>
+						</Card.Content>
+					</Card.Root>
+
+					<Card.Root>
+						<Card.Content class="p-4 sm:p-5">
+							<DonutChart
+								title={m.admin_chart_otp()}
+								slices={[
+									{ label: m.otp_st_verified(), value: insights.charts.otp.verified ?? 0, color: '#10b981' },
+									{ label: m.otp_st_sent(), value: insights.charts.otp.sent ?? 0, color: '#0ea5e9' },
+									{ label: m.otp_st_failed(), value: insights.charts.otp.failed ?? 0, color: '#ef4444' },
+									{ label: m.otp_st_expired(), value: insights.charts.otp.expired ?? 0, color: '#94a3b8' }
+								]}
+							/>
+						</Card.Content>
+					</Card.Root>
+				</div>
+
+				<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+					<Card.Root>
+						<Card.Header class="pb-3">
+							<Card.Title class="text-sm font-medium">{m.admin_chart_trees()}</Card.Title>
+						</Card.Header>
+						<Card.Content class="space-y-3">
+							{#if !topTrees.length}
+								<p class="text-xs text-muted-foreground">{m.admin_no_trees()}</p>
+							{:else}
+								{#each topTrees as t (t.id)}
+									<div class="space-y-1">
+										<div class="flex items-center justify-between gap-2 text-xs">
+											<span class="truncate font-medium">{t.name}</span>
+											<span class="shrink-0 text-muted-foreground tabular-nums">{t.personCount}</span>
+										</div>
+										<div class="h-2 w-full overflow-hidden rounded-full bg-muted">
+											<div
+												class="h-full rounded-full bg-primary transition-all"
+												style="width: {Math.max(4, Math.round((t.personCount / maxTreePeople) * 100))}%"
+											></div>
+										</div>
+									</div>
+								{/each}
+							{/if}
+						</Card.Content>
+					</Card.Root>
+
+					<Card.Root>
+						<Card.Header class="pb-3">
+							<Card.Title class="text-sm font-medium">{m.admin_activity_7d()}</Card.Title>
+						</Card.Header>
+						<Card.Content>
+							<div class="grid h-36 grid-cols-7 items-end gap-2 pt-4">
+								{#each insights.charts.activity7d as day (day.dateMs)}
+									<div class="flex h-full flex-col items-center justify-end gap-1.5">
+										<span class="text-[11px] text-muted-foreground tabular-nums">{day.count}</span>
+										<div class="flex w-full flex-1 items-end">
+											<div
+												class="w-full rounded-t bg-primary/80 transition-all"
+												style="height: {day.count ? Math.max(8, Math.round((day.count / maxActivity) * 100)) : 2}%"
+											></div>
+										</div>
+										<span class="text-[11px] text-muted-foreground">{shortDay(day.dateMs)}</span>
+									</div>
+								{/each}
+							</div>
+						</Card.Content>
+					</Card.Root>
+				</div>
+			{/if}
+		{:else if tab === 'users'}
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div class="flex flex-wrap gap-1.5">
 					<Button size="sm" variant={filter === 'all' ? 'default' : 'outline'} onclick={() => (filter = 'all')}>{m.all()}</Button>
@@ -272,6 +469,85 @@
 										{/if}
 									</div>
 								{/if}
+							</Card.Content>
+						</Card.Root>
+					{/each}
+				</div>
+			{/if}
+		{:else if tab === 'trees'}
+			<div class="flex justify-end">
+				<Input class="w-full sm:max-w-xs" placeholder={m.admin_trees_search_ph()} bind:value={treeQuery} />
+			</div>
+
+			{#if !insights || loading}
+				<div class="grid place-items-center py-16"><Spinner /></div>
+			{:else if !filteredTrees.length}
+				<Empty.Root class="border">
+					<Empty.Header>
+						<Empty.Media variant="icon"><TreeDeciduous /></Empty.Media>
+						<Empty.Title>{m.admin_no_trees()}</Empty.Title>
+					</Empty.Header>
+				</Empty.Root>
+			{:else}
+				<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+					{#each filteredTrees as t (t.id)}
+						<Card.Root>
+							<Card.Header class="pb-2">
+								<Card.Title class="flex items-center gap-2 text-base">
+									<TreeDeciduous class="size-4 shrink-0 text-muted-foreground" />
+									<span class="truncate">{t.name}</span>
+								</Card.Title>
+								<Card.Description class="truncate">{t.ownerEmail}</Card.Description>
+							</Card.Header>
+							<Card.Content class="space-y-1 text-xs text-muted-foreground">
+								<p>
+									{m.admin_tree_summary({
+										people: t.personCount,
+										living: t.livingCount,
+										deceased: t.deceasedCount,
+										members: t.memberCount
+									})}
+								</p>
+								<p>{m.updated_at({ when: relativeTime(t.updatedAt) })}</p>
+							</Card.Content>
+						</Card.Root>
+					{/each}
+				</div>
+			{/if}
+		{:else if tab === 'people'}
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<div class="flex flex-wrap gap-1.5">
+					<Button size="sm" variant={peopleFilter === 'all' ? 'default' : 'outline'} onclick={() => (peopleFilter = 'all')}>{m.all()}</Button>
+					<Button size="sm" variant={peopleFilter === 'living' ? 'default' : 'outline'} onclick={() => (peopleFilter = 'living')}>{m.living()}</Button>
+					<Button size="sm" variant={peopleFilter === 'deceased' ? 'default' : 'outline'} onclick={() => (peopleFilter = 'deceased')}>{m.deceased()}</Button>
+				</div>
+				<Input class="w-full sm:max-w-xs" placeholder={m.admin_people_search_ph()} bind:value={peopleQuery} />
+			</div>
+
+			{#if !insights || loading}
+				<div class="grid place-items-center py-16"><Spinner /></div>
+			{:else if !filteredPeople.length}
+				<Empty.Root class="border">
+					<Empty.Header>
+						<Empty.Media variant="icon"><UserRound /></Empty.Media>
+						<Empty.Title>{m.admin_no_people()}</Empty.Title>
+					</Empty.Header>
+				</Empty.Root>
+			{:else}
+				<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+					{#each filteredPeople as p (`${p.treeId}:${p.id}`)}
+						<Card.Root>
+							<Card.Content class="flex items-center justify-between gap-3 p-4">
+								<div class="min-w-0 space-y-1">
+									<div class="flex flex-wrap items-center gap-2">
+										<span class="truncate font-medium">{p.name}</span>
+										{#if !p.living}<Badge variant="secondary">{m.deceased_short()}</Badge>{/if}
+										{#if p.privacy === 'private'}<Badge variant="outline">{m.private_badge()}</Badge>{/if}
+									</div>
+									<p class="truncate text-xs text-muted-foreground">
+										{p.treeName} · {sexLabel(p.sex)}{p.birthYear ? ` · ${m.born_in({ year: p.birthYear })}` : ''}
+									</p>
+								</div>
 							</Card.Content>
 						</Card.Root>
 					{/each}
