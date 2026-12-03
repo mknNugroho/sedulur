@@ -119,6 +119,7 @@ export type Tree = {
 	role: TreeRole;
 	ownerEmail?: string;
 	homePersonId?: string;
+	claimedPersonId?: string;
 	createdAt: number;
 	lastSyncAt?: number;
 	lastOpenedAt?: number;

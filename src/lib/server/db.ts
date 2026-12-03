@@ -51,6 +51,7 @@ const SCHEMA_STATEMENTS = [
 		tree_id TEXT NOT NULL,
 		email TEXT NOT NULL,
 		role TEXT NOT NULL CHECK (role IN ('owner', 'writer', 'reader')),
+		claimed_person_id TEXT,
 		invited_by TEXT,
 		created_at INTEGER NOT NULL,
 		PRIMARY KEY (tree_id, email)
@@ -136,7 +137,8 @@ export async function getDb(event: RequestEvent): Promise<D1Database> {
 		for (const sql of [
 			'ALTER TABLE users ADD COLUMN phone TEXT',
 			"ALTER TABLE users ADD COLUMN auth_provider TEXT DEFAULT 'google'",
-			'CREATE INDEX IF NOT EXISTS idx_users_phone ON users (phone)'
+			'CREATE INDEX IF NOT EXISTS idx_users_phone ON users (phone)',
+			'ALTER TABLE tree_members ADD COLUMN claimed_person_id TEXT'
 		]) {
 			await db.prepare(sql).run().catch(() => undefined);
 		}

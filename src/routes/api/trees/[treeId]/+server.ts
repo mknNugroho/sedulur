@@ -7,16 +7,22 @@ export const GET: RequestHandler = async (event) => {
 	const treeId = event.params.treeId;
 	const role = await requireRole(db, treeId, session.email, ['owner', 'writer', 'reader']);
 
-	const row = await db
-		.prepare('SELECT id, name, home_person_id, owner_email, created_at FROM trees WHERE id = ?')
-		.bind(treeId)
-		.first<{
-			id: string;
-			name: string;
-			home_person_id: string | null;
-			owner_email: string;
-			created_at: number;
-		}>();
+	const [row, memberRow] = await Promise.all([
+		db
+			.prepare('SELECT id, name, home_person_id, owner_email, created_at FROM trees WHERE id = ?')
+			.bind(treeId)
+			.first<{
+				id: string;
+				name: string;
+				home_person_id: string | null;
+				owner_email: string;
+				created_at: number;
+			}>(),
+		db
+			.prepare('SELECT claimed_person_id FROM tree_members WHERE tree_id = ? AND email = ?')
+			.bind(treeId, session.email.toLowerCase())
+			.first<{ claimed_person_id: string | null }>()
+	]);
 	if (!row) error(404, 'not_found');
 
 	return json({
@@ -24,6 +30,7 @@ export const GET: RequestHandler = async (event) => {
 			id: row.id,
 			name: row.name,
 			homePersonId: row.home_person_id ?? undefined,
+			claimedPersonId: memberRow?.claimed_person_id ?? undefined,
 			ownerEmail: row.owner_email,
 			createdAt: row.created_at,
 			role

@@ -21,6 +21,8 @@
 	import Lock from '@lucide/svelte/icons/lock';
 	import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
 	import Star from '@lucide/svelte/icons/star';
+	import UserCheck from '@lucide/svelte/icons/user-check';
+	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { liveQuery } from 'dexie';
 	import PersonForm from '#lib/components/app/PersonForm.svelte';
@@ -87,7 +89,9 @@
 	const events = $derived(p ? [...g.events.values()].filter((e) => e.personIds.includes(p.id)) : []);
 	const photos = $derived(p ? [...g.media.values()].filter((x) => x.personIds.includes(p.id)) : []);
 	const home = $derived(current.tree?.homePersonId);
-	const relationToHome = $derived(p && home && home !== p.id && g.persons.has(home) ? kinshipTerm(g, home, p.id, settings.vocab) : '');
+	const claimedId = $derived(current.tree?.claimedPersonId);
+	const relationToMe = $derived(p && claimedId && claimedId !== p.id && g.persons.has(claimedId) ? kinshipTerm(g, claimedId, p.id, settings.vocab) : '');
+	const relationToHome = $derived(p && home && home !== p.id && home !== claimedId && g.persons.has(home) ? kinshipTerm(g, home, p.id, settings.vocab) : '');
 
 	type TimelineItem = { date?: FuzzyDate; label: string; sub?: string; event?: LifeEvent };
 	const timeline = $derived.by(() => {
@@ -152,6 +156,26 @@
 		if (p && current.tree) {
 			await db.trees.update(current.tree.id, { homePersonId: p.id });
 		}
+	}
+
+	async function toggleClaim() {
+		if (!p || !current.tree) return;
+		const nextId = claimedId === p.id ? undefined : p.id;
+		if (current.tree.role !== 'local') {
+			try {
+				const res = await fetch(`/api/trees/${current.tree.id}/claim`, {
+					method: 'PATCH',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ personId: nextId ?? null })
+				});
+				if (!res.ok) throw new Error(`${res.status}`);
+			} catch {
+				toast.error(m.load_failed());
+				return;
+			}
+		}
+		await db.trees.update(current.tree.id, { claimedPersonId: nextId });
+		toast.success(nextId ? m.claimed_me_saved() : m.unclaimed_me_saved());
 	}
 
 	async function setProfilePhoto(mediaItem: Media) {
@@ -221,7 +245,11 @@
 					{#if p.clan}<Badge variant="secondary">{p.clan.system === 'other' ? '' : p.clan.system === 'marga' ? 'Marga ' : 'Suku '}{p.clan.name}</Badge>{/if}
 					{#if p.privacy === 'private'}<Badge variant="outline"><Lock class="size-3" />{m.private_badge()}</Badge>{/if}
 					{#if home === p.id}<Badge><Star class="size-3" />{m.home_person()}</Badge>{/if}
+					{#if claimedId === p.id}<Badge variant="default"><UserCheck class="size-3" />{m.claimed_me_badge()}</Badge>{/if}
 				</div>
+				{#if relationToMe}
+					<p class="text-sm"><span class="text-muted-foreground">{m.relation_to_you()}</span> <span class="font-medium">{relationToMe}</span></p>
+				{/if}
 				{#if relationToHome}
 					<p class="text-sm"><span class="text-muted-foreground">{m.relation_to({ name: fullName(g.persons.get(home!)) })}</span> <span class="font-medium">{relationToHome}</span></p>
 				{/if}
@@ -234,6 +262,9 @@
 						{#snippet child({ props })}<Button {...props} variant="outline" size="icon" aria-label={m.more()}><Ellipsis /></Button>{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="end">
+						<DropdownMenu.Item onclick={toggleClaim}>
+							<UserCheck />{claimedId === p.id ? m.unclaim_me() : m.claim_me()}
+						</DropdownMenu.Item>
 						<DropdownMenu.Item onclick={setHome}><House />{m.set_home_person()}</DropdownMenu.Item>
 						<DropdownMenu.Item onclick={() => (eventOpen = true)}><CalendarPlus />{m.add_event()}</DropdownMenu.Item>
 						{#if current.canEdit}

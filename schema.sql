@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS tree_members (
 	tree_id TEXT NOT NULL,
 	email TEXT NOT NULL,
 	role TEXT NOT NULL CHECK (role IN ('owner', 'writer', 'reader')),
+	claimed_person_id TEXT,
 	invited_by TEXT,
 	created_at INTEGER NOT NULL,
 	PRIMARY KEY (tree_id, email)

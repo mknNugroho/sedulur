@@ -8,7 +8,7 @@ export const GET: RequestHandler = async (event) => {
 	const email = session.email.toLowerCase();
 	const { results } = await db
 		.prepare(
-			`SELECT t.id, t.name, t.home_person_id, t.owner_email, t.created_at, m.role
+			`SELECT t.id, t.name, t.home_person_id, t.owner_email, t.created_at, m.role, m.claimed_person_id
 			 FROM trees t
 			 JOIN tree_members m ON m.tree_id = t.id
 			 WHERE m.email = ?
@@ -22,6 +22,7 @@ export const GET: RequestHandler = async (event) => {
 			owner_email: string;
 			created_at: number;
 			role: Exclude<TreeRole, 'local'>;
+			claimed_person_id: string | null;
 		}>();
 
 	return json({
@@ -29,6 +30,7 @@ export const GET: RequestHandler = async (event) => {
 			id: r.id,
 			name: r.name,
 			homePersonId: r.home_person_id ?? undefined,
+			claimedPersonId: r.claimed_person_id ?? undefined,
 			ownerEmail: r.owner_email,
 			createdAt: r.created_at,
 			role: r.role

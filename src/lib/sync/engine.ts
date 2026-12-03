@@ -79,6 +79,7 @@ export async function attachRemoteTree(treeId: string): Promise<Tree> {
 		id: remote.id,
 		name: remote.name,
 		homePersonId: existing?.homePersonId ?? remote.homePersonId,
+		claimedPersonId: remote.claimedPersonId ?? existing?.claimedPersonId,
 		role: remote.role,
 		ownerEmail: remote.ownerEmail
 	};
