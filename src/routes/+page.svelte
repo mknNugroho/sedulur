@@ -21,6 +21,7 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
+	import KeyRound from '@lucide/svelte/icons/key-round';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
 	import HeroVisual from '#lib/components/landing/HeroVisual.svelte';
 	import FeatureGrid from '#lib/components/landing/FeatureGrid.svelte';
@@ -63,6 +64,8 @@
 	});
 
 	let createOpen = $state(false);
+	let joinOpen = $state(false);
+	let joinCode = $state('');
 	let name = $state('');
 	let busy = $state(false);
 	let remote = $state<RemoteTreeInfo[] | null>(null);
@@ -164,6 +167,33 @@
 		}
 	}
 
+	async function joinByCode(e: SubmitEvent) {
+		e.preventDefault();
+		if (!joinCode.trim() || busy) return;
+		busy = true;
+		try {
+			const res = await fetch('/api/trees/join', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ code: joinCode.trim() })
+			});
+			if (!res.ok) {
+				toast.error(m.invite_invalid());
+				return;
+			}
+			const data = (await res.json()) as { tree: { id: string } };
+			await attachRemoteTree(data.tree.id);
+			await syncTree(data.tree.id).catch(() => undefined);
+			joinOpen = false;
+			joinCode = '';
+			await goto(`/t/${data.tree.id}`);
+		} catch {
+			toast.error(m.load_failed());
+		} finally {
+			busy = false;
+		}
+	}
+
 	let checkingStatus = $state(false);
 	async function checkApproval() {
 		checkingStatus = true;
@@ -242,6 +272,9 @@
 			<div class="flex flex-wrap gap-2">
 				{#if auth.isSuperadmin}
 					<Button variant="outline" href="/admin"><Shield />{m.admin_panel()}</Button>
+				{/if}
+				{#if auth.status === 'signed-in' && auth.isApproved}
+					<Button variant="outline" onclick={() => (joinOpen = true)}><KeyRound />{m.join_by_code()}</Button>
 				{/if}
 				<Button onclick={() => (createOpen = true)}><Plus />{m.new_tree()}</Button>
 			</div>
@@ -342,6 +375,34 @@
 			</Field.Field>
 			<Dialog.Footer>
 				<Button type="submit" disabled={busy || !name.trim()}>{busy ? m.creating() : m.create()}</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root bind:open={joinOpen}>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>{m.join_by_code()}</Dialog.Title>
+			<Dialog.Description>{m.join_by_code_desc()}</Dialog.Description>
+		</Dialog.Header>
+		<form onsubmit={joinByCode} class="space-y-4">
+			<Field.Field>
+				<Field.Label for="join-code">{m.invite_code_title()}</Field.Label>
+				<Input
+					id="join-code"
+					bind:value={joinCode}
+					placeholder={m.invite_code_ph()}
+					autocapitalize="characters"
+					autocomplete="off"
+					spellcheck="false"
+					required
+				/>
+			</Field.Field>
+			<Dialog.Footer>
+				<Button type="submit" disabled={busy || !joinCode.trim()}>
+					{#if busy}<Spinner />{/if}{m.join()}
+				</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

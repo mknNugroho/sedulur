@@ -13,6 +13,9 @@
 	import Upload from '@lucide/svelte/icons/upload';
 	import UserPlus from '@lucide/svelte/icons/user-plus';
 	import CloudUpload from '@lucide/svelte/icons/cloud-upload';
+	import KeyRound from '@lucide/svelte/icons/key-round';
+	import Share2 from '@lucide/svelte/icons/share-2';
+	import Copy from '@lucide/svelte/icons/copy';
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import { current } from '#lib/stores/tree.svelte.js';
@@ -26,7 +29,29 @@
 	import { exportGedcom, importGedcom } from '#lib/gedcom/gedcom.js';
 	import { CSV_TEMPLATE, importCsv } from '#lib/gedcom/csv.js';
 	import type { TreeData } from '#lib/model/graph.js';
+	import { relativeTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
+
+	type InviteCode = {
+		code: string;
+		role: 'writer' | 'reader';
+		maxUses?: number;
+		usedCount: number;
+		expiresAt?: number;
+		revokedAt?: number;
+		createdAt: number;
+	};
+
+	type PublicShare = {
+		token: string;
+		hasCode: boolean;
+		accessCode?: string;
+		hidePrivate: boolean;
+		expiresAt?: number;
+		viewCount: number;
+		revokedAt?: number;
+		createdAt: number;
+	};
 
 	const tree = $derived(current.tree);
 	let name = $state('');
@@ -44,9 +69,109 @@
 	let importing = $state(false);
 	let fileInput = $state<HTMLInputElement>()!;
 
+	let inviteCodes = $state<InviteCode[] | null>(null);
+	let inviteCodeRole = $state<'writer' | 'reader'>('reader');
+	let inviteCodeExpiry = $state('168');
+	let creatingInvite = $state(false);
+
+	let publicShares = $state<PublicShare[] | null>(null);
+	let shareCode = $state('');
+	let shareHidePrivate = $state(true);
+	let shareExpiry = $state('168');
+	let creatingShare = $state(false);
+
 	$effect(() => {
 		if (tree?.driveFolderId && tree.role === 'owner' && members === null && auth.online) void loadMembers();
 	});
+	$effect(() => {
+		if (tree?.driveFolderId && tree.role === 'owner' && inviteCodes === null && auth.online) void loadInvitesAndShares();
+	});
+
+	async function loadInvitesAndShares() {
+		if (!tree) return;
+		const [invRes, shRes] = await Promise.all([
+			fetch(`/api/trees/${tree.id}/invites`).catch(() => null),
+			fetch(`/api/trees/${tree.id}/shares`).catch(() => null)
+		]);
+		inviteCodes = invRes?.ok ? ((await invRes.json()) as { invites: InviteCode[] }).invites : [];
+		publicShares = shRes?.ok ? ((await shRes.json()) as { shares: PublicShare[] }).shares : [];
+	}
+
+	async function createInviteCode() {
+		if (!tree || creatingInvite) return;
+		creatingInvite = true;
+		try {
+			const hours = Number(inviteCodeExpiry) || undefined;
+			const res = await fetch(`/api/trees/${tree.id}/invites`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ role: inviteCodeRole, expiresInHours: hours })
+			});
+			if (!res.ok) throw new Error(`${res.status}`);
+			await loadInvitesAndShares();
+		} catch {
+			toast.error(m.load_failed());
+		} finally {
+			creatingInvite = false;
+		}
+	}
+
+	async function revokeInviteCode(code: string) {
+		if (!tree) return;
+		await fetch(`/api/trees/${tree.id}/invites`, {
+			method: 'DELETE',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ code })
+		});
+		await loadInvitesAndShares();
+	}
+
+	async function createPublicShare(e: SubmitEvent) {
+		e.preventDefault();
+		if (!tree || creatingShare) return;
+		creatingShare = true;
+		try {
+			const hours = Number(shareExpiry) || undefined;
+			const res = await fetch(`/api/trees/${tree.id}/shares`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({
+					accessCode: shareCode.trim() || undefined,
+					hidePrivate: shareHidePrivate,
+					expiresInHours: hours
+				})
+			});
+			if (!res.ok) throw new Error(`${res.status}`);
+			shareCode = '';
+			await loadInvitesAndShares();
+		} catch {
+			toast.error(m.load_failed());
+		} finally {
+			creatingShare = false;
+		}
+	}
+
+	async function revokePublicShare(token: string) {
+		if (!tree) return;
+		await fetch(`/api/trees/${tree.id}/shares`, {
+			method: 'DELETE',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ token })
+		});
+		await loadInvitesAndShares();
+	}
+
+	async function copyText(text: string) {
+		await navigator.clipboard?.writeText(text).catch(() => undefined);
+		toast.success(m.copied());
+	}
+
+	const expiryOptions = [
+		{ value: '24', label: () => m.expiry_24h() },
+		{ value: '168', label: () => m.expiry_7d() },
+		{ value: '720', label: () => m.expiry_30d() },
+		{ value: '0', label: () => m.expiry_never() }
+	];
 
 	async function loadMembers() {
 		try {
@@ -222,6 +347,121 @@
 							</Item.Root>
 						{/each}
 					</Item.Group>
+				</Card.Content>
+			</Card.Root>
+
+			<Card.Root>
+				<Card.Header>
+					<Card.Title class="flex items-center gap-2"><KeyRound class="size-4" />{m.invite_code_title()}</Card.Title>
+					<Card.Description>{m.invite_code_desc()}</Card.Description>
+				</Card.Header>
+				<Card.Content class="space-y-4">
+					<div class="flex flex-wrap gap-2">
+						<Select.Root type="single" bind:value={inviteCodeRole}>
+							<Select.Trigger class="w-36">{inviteCodeRole === 'writer' ? m.role_writer() : m.role_reader()}</Select.Trigger>
+							<Select.Content>
+								<Select.Item value="reader">{m.role_reader()}</Select.Item>
+								<Select.Item value="writer">{m.role_writer()}</Select.Item>
+							</Select.Content>
+						</Select.Root>
+						<Select.Root type="single" bind:value={inviteCodeExpiry}>
+							<Select.Trigger class="w-36">{expiryOptions.find((o) => o.value === inviteCodeExpiry)?.label()}</Select.Trigger>
+							<Select.Content>
+								{#each expiryOptions as o (o.value)}
+									<Select.Item value={o.value}>{o.label()}</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+						<Button onclick={createInviteCode} disabled={creatingInvite}>{m.create_invite_code()}</Button>
+					</div>
+					{#if inviteCodes?.length}
+						<Item.Group class="gap-1.5">
+							{#each inviteCodes as inv (inv.code)}
+								{@const expired = !!inv.expiresAt && inv.expiresAt < Date.now()}
+								<Item.Root size="sm" variant="outline">
+									<Item.Content>
+										<Item.Title class="font-mono tracking-wider">{inv.code}</Item.Title>
+										<Item.Description>
+											{roleLabel(inv.role)}
+											{#if inv.expiresAt} · {relativeTime(inv.expiresAt)}{/if}
+										</Item.Description>
+									</Item.Content>
+									<Item.Actions>
+										{#if inv.revokedAt}
+											<Badge variant="outline">{m.revoked_badge()}</Badge>
+										{:else if expired}
+											<Badge variant="outline">{m.expired_badge()}</Badge>
+										{:else}
+											<Button size="sm" variant="ghost" onclick={() => copyText(inv.code)}>
+												<Copy class="size-3.5" />{m.copy_code()}
+											</Button>
+											<Button size="sm" variant="ghost" onclick={() => revokeInviteCode(inv.code)}>{m.revoke()}</Button>
+										{/if}
+									</Item.Actions>
+								</Item.Root>
+							{/each}
+						</Item.Group>
+					{/if}
+				</Card.Content>
+			</Card.Root>
+
+			<Card.Root>
+				<Card.Header>
+					<Card.Title class="flex items-center gap-2"><Share2 class="size-4" />{m.public_share_title()}</Card.Title>
+					<Card.Description>{m.public_share_desc()}</Card.Description>
+				</Card.Header>
+				<Card.Content class="space-y-4">
+					<form onsubmit={createPublicShare} class="space-y-3">
+						<div class="flex flex-wrap gap-2">
+							<Input
+								class="min-w-44 flex-1"
+								placeholder={`${m.access_code_opt()} (${m.access_code_ph()})`}
+								bind:value={shareCode}
+							/>
+							<Select.Root type="single" bind:value={shareExpiry}>
+								<Select.Trigger class="w-36">{expiryOptions.find((o) => o.value === shareExpiry)?.label()}</Select.Trigger>
+								<Select.Content>
+									{#each expiryOptions as o (o.value)}
+										<Select.Item value={o.value}>{o.label()}</Select.Item>
+									{/each}
+								</Select.Content>
+							</Select.Root>
+							<Button type="submit" disabled={creatingShare}>{m.create_public_share()}</Button>
+						</div>
+						<Field.Field orientation="horizontal">
+							<Switch id="share-hide-private" bind:checked={shareHidePrivate} />
+							<Field.Label for="share-hide-private">{m.hide_private_people()}</Field.Label>
+						</Field.Field>
+					</form>
+					{#if publicShares?.length}
+						<Item.Group class="gap-1.5">
+							{#each publicShares as sh (sh.token)}
+								{@const expired = !!sh.expiresAt && sh.expiresAt < Date.now()}
+								<Item.Root size="sm" variant="outline">
+									<Item.Content>
+										<Item.Title class="truncate font-mono text-xs">/s/{sh.token}</Item.Title>
+										<Item.Description>
+											{m.views_count({ n: sh.viewCount })}
+											{#if sh.accessCode} · {m.otp_code()}: {sh.accessCode}{/if}
+											{#if sh.expiresAt} · {relativeTime(sh.expiresAt)}{/if}
+										</Item.Description>
+									</Item.Content>
+									<Item.Actions>
+										{#if sh.revokedAt}
+											<Badge variant="outline">{m.revoked_badge()}</Badge>
+										{:else if expired}
+											<Badge variant="outline">{m.expired_badge()}</Badge>
+										{:else}
+											<Button size="sm" variant="ghost" onclick={() => copyText(`${location.origin}/s/${sh.token}`)}>
+												<Copy class="size-3.5" />{m.copy_link()}
+											</Button>
+											<Button size="sm" variant="ghost" onclick={() => revokePublicShare(sh.token)}>{m.revoke()}</Button>
+										{/if}
+									</Item.Actions>
+								</Item.Root>
+							{/each}
+						</Item.Group>
+					{/if}
 				</Card.Content>
 			</Card.Root>
 		{/if}

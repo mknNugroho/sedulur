@@ -82,7 +82,31 @@ const SCHEMA_STATEMENTS = [
 		reason TEXT,
 		created_at INTEGER NOT NULL
 	)`,
-	`CREATE INDEX IF NOT EXISTS idx_suggestions_tree_created ON suggestions (tree_id, created_at DESC)`
+	`CREATE INDEX IF NOT EXISTS idx_suggestions_tree_created ON suggestions (tree_id, created_at DESC)`,
+	`CREATE TABLE IF NOT EXISTS tree_invite_codes (
+		code TEXT PRIMARY KEY,
+		tree_id TEXT NOT NULL,
+		role TEXT NOT NULL CHECK (role IN ('writer', 'reader')),
+		max_uses INTEGER,
+		used_count INTEGER NOT NULL DEFAULT 0,
+		expires_at INTEGER,
+		created_by TEXT NOT NULL,
+		revoked_at INTEGER,
+		created_at INTEGER NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_tree_invite_codes_tree ON tree_invite_codes (tree_id, created_at DESC)`,
+	`CREATE TABLE IF NOT EXISTS public_shares (
+		token TEXT PRIMARY KEY,
+		tree_id TEXT NOT NULL,
+		access_code TEXT,
+		hide_private INTEGER NOT NULL DEFAULT 1,
+		expires_at INTEGER,
+		view_count INTEGER NOT NULL DEFAULT 0,
+		created_by TEXT NOT NULL,
+		revoked_at INTEGER,
+		created_at INTEGER NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_public_shares_tree ON public_shares (tree_id, created_at DESC)`
 ];
 
 let schemaReady: Promise<void> | null = null;
