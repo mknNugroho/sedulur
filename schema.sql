@@ -1,3 +1,18 @@
+CREATE TABLE IF NOT EXISTS users (
+	email TEXT PRIMARY KEY,
+	name TEXT,
+	picture TEXT,
+	role TEXT NOT NULL CHECK (role IN ('superadmin', 'user')),
+	status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'suspended')),
+	note TEXT,
+	created_at INTEGER NOT NULL,
+	approved_at INTEGER,
+	approved_by TEXT,
+	last_login_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_status ON users (status, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS trees (
 	id TEXT PRIMARY KEY,
 	name TEXT NOT NULL,

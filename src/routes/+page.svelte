@@ -15,6 +15,11 @@
 	import TreeDeciduous from '@lucide/svelte/icons/tree-deciduous';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
+	import Clock from '@lucide/svelte/icons/clock';
+	import ShieldAlert from '@lucide/svelte/icons/shield-alert';
+	import Shield from '@lucide/svelte/icons/shield';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import LogOut from '@lucide/svelte/icons/log-out';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
 	import HeroVisual from '#lib/components/landing/HeroVisual.svelte';
 	import FeatureGrid from '#lib/components/landing/FeatureGrid.svelte';
@@ -82,7 +87,7 @@
 	});
 
 	$effect(() => {
-		if (auth.status === 'signed-in' && auth.online && remote === null && !loadingRemote) void loadRemote();
+		if (auth.status === 'signed-in' && auth.isApproved && auth.online && remote === null && !loadingRemote) void loadRemote();
 	});
 
 	async function loadRemote() {
@@ -158,6 +163,18 @@
 		}
 	}
 
+	let checkingStatus = $state(false);
+	async function checkApproval() {
+		checkingStatus = true;
+		try {
+			await auth.getAccessToken(true);
+		} catch {
+			toast.error(m.load_failed());
+		} finally {
+			checkingStatus = false;
+		}
+	}
+
 	const roleLabel = (r: Tree['role']) => ({ owner: m.role_owner(), writer: m.role_writer(), reader: m.role_reader(), local: m.role_local() })[r];
 </script>
 
@@ -168,6 +185,26 @@
 <main class="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6">
 	{#if auth.status === 'loading'}
 		<div class="grid place-items-center py-24"><Spinner class="size-6" /></div>
+	{:else if auth.status === 'signed-in' && (auth.isPending || auth.isBlocked)}
+		<Empty.Root class="border">
+			<Empty.Header>
+				<Empty.Media variant="icon">
+					{#if auth.isPending}<Clock />{:else}<ShieldAlert />{/if}
+				</Empty.Media>
+				<Empty.Title>{auth.isPending ? m.account_pending_title() : m.account_blocked_title()}</Empty.Title>
+				<Empty.Description>
+					{auth.isPending ? m.account_pending_desc({ email: auth.user?.email ?? '' }) : m.account_blocked_desc({ email: auth.user?.email ?? '' })}
+				</Empty.Description>
+			</Empty.Header>
+			<Empty.Content class="flex-row flex-wrap justify-center">
+				{#if auth.isPending}
+					<Button onclick={checkApproval} disabled={checkingStatus}>
+						<RefreshCw class={checkingStatus ? 'animate-spin' : ''} />{m.check_status()}
+					</Button>
+				{/if}
+				<Button variant="outline" onclick={() => auth.logout()}><LogOut />{m.logout()}</Button>
+			</Empty.Content>
+		</Empty.Root>
 	{:else if auth.status === 'signed-out' && !trees.length}
 		<section class="grid grid-cols-1 gap-8 py-2 sm:py-6 md:grid-cols-[1fr_1.05fr] md:items-center md:gap-10">
 			<div class="space-y-5">
@@ -195,6 +232,9 @@
 				<p class="text-sm text-muted-foreground">{auth.user ? m.signed_in_as({ email: auth.user.email }) : m.local_mode_note()}</p>
 			</div>
 			<div class="flex flex-wrap gap-2">
+				{#if auth.isSuperadmin}
+					<Button variant="outline" href="/admin"><Shield />{m.admin_panel()}</Button>
+				{/if}
 				<Button onclick={() => (createOpen = true)}><Plus />{m.new_tree()}</Button>
 			</div>
 		</div>

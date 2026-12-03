@@ -3,6 +3,19 @@ import { getEnv, isSameOriginRequest, readSession, type Session } from './sessio
 import type { TreeRole } from '#lib/model/types.js';
 
 const SCHEMA_STATEMENTS = [
+	`CREATE TABLE IF NOT EXISTS users (
+		email TEXT PRIMARY KEY,
+		name TEXT,
+		picture TEXT,
+		role TEXT NOT NULL CHECK (role IN ('superadmin', 'user')),
+		status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'suspended')),
+		note TEXT,
+		created_at INTEGER NOT NULL,
+		approved_at INTEGER,
+		approved_by TEXT,
+		last_login_at INTEGER NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_users_status ON users (status, created_at DESC)`,
 	`CREATE TABLE IF NOT EXISTS trees (
 		id TEXT PRIMARY KEY,
 		name TEXT NOT NULL,
@@ -85,7 +98,90 @@ export async function getMediaBucket(event: RequestEvent): Promise<R2Bucket | nu
 	}
 }
 
-export async function requireAuth(event: RequestEvent, checkCsrf = false): Promise<{ session: Session; db: D1Database }> {
+export type UserRole = 'superadmin' | 'user';
+export type UserStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
+
+export type UserRow = {
+	email: string;
+	name: string | null;
+	picture: string | null;
+	role: UserRole;
+	status: UserStatus;
+	note: string | null;
+	created_at: number;
+	approved_at: number | null;
+	approved_by: string | null;
+	last_login_at: number;
+};
+
+export async function ensureUser(
+	db: D1Database,
+	superadminEmail: string | undefined,
+	session: Pick<Session, 'email' | 'name' | 'picture'>,
+	touchLogin = false
+): Promise<UserRow> {
+	const email = session.email.toLowerCase();
+	const configuredAdmin = superadminEmail?.trim().toLowerCase() || '';
+	const isConfiguredAdmin = !!configuredAdmin && email === configuredAdmin;
+	const now = Date.now();
+
+	const existing = await db
+		.prepare(
+			'SELECT email, name, picture, role, status, note, created_at, approved_at, approved_by, last_login_at FROM users WHERE email = ?'
+		)
+		.bind(email)
+		.first<UserRow>();
+
+	if (!existing) {
+		let isAdmin = isConfiguredAdmin;
+		if (!isAdmin && !configuredAdmin) {
+			const hasAdmin = await db.prepare("SELECT 1 FROM users WHERE role = 'superadmin' LIMIT 1").first();
+			if (!hasAdmin) isAdmin = true;
+		}
+		const role: UserRole = isAdmin ? 'superadmin' : 'user';
+		const status: UserStatus = isAdmin ? 'approved' : 'pending';
+		const approvedAt = isAdmin ? now : null;
+		const row: UserRow = {
+			email,
+			name: session.name ?? null,
+			picture: session.picture ?? null,
+			role,
+			status,
+			note: null,
+			created_at: now,
+			approved_at: approvedAt,
+			approved_by: isAdmin ? email : null,
+			last_login_at: now
+		};
+		await db
+			.prepare(
+				`INSERT INTO users (email, name, picture, role, status, note, created_at, approved_at, approved_by, last_login_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			)
+			.bind(row.email, row.name, row.picture, row.role, row.status, row.note, row.created_at, row.approved_at, row.approved_by, row.last_login_at)
+			.run();
+		return row;
+	}
+
+	if (isConfiguredAdmin && (existing.role !== 'superadmin' || existing.status !== 'approved')) {
+		await db
+			.prepare("UPDATE users SET role = 'superadmin', status = 'approved', approved_at = COALESCE(approved_at, ?), last_login_at = ? WHERE email = ?")
+			.bind(now, now, email)
+			.run();
+		return { ...existing, role: 'superadmin', status: 'approved', approved_at: existing.approved_at ?? now, last_login_at: now };
+	}
+
+	if (touchLogin && (now - existing.last_login_at > 5 * 60_000 || existing.name !== (session.name ?? null) || existing.picture !== (session.picture ?? null))) {
+		const name = session.name ?? existing.name;
+		const picture = session.picture ?? existing.picture;
+		await db.prepare('UPDATE users SET name = ?, picture = ?, last_login_at = ? WHERE email = ?').bind(name, picture, now, email).run();
+		return { ...existing, name, picture, last_login_at: now };
+	}
+
+	return existing;
+}
+
+export async function requireAuth(event: RequestEvent, checkCsrf = false): Promise<{ session: Session; db: D1Database; user: UserRow }> {
 	if (checkCsrf && !isSameOriginRequest(event)) {
 		error(403, 'forbidden');
 	}
@@ -98,7 +194,19 @@ export async function requireAuth(event: RequestEvent, checkCsrf = false): Promi
 		throw error(401, 'unauthenticated');
 	}
 	const db = await getDb(event);
-	return { session, db };
+	const user = await ensureUser(db, env.SUPERADMIN_EMAIL, session);
+	if (user.status !== 'approved') {
+		error(403, 'account_not_approved');
+	}
+	return { session, db, user };
+}
+
+export async function requireSuperadmin(event: RequestEvent, checkCsrf = false): Promise<{ session: Session; db: D1Database; user: UserRow }> {
+	const res = await requireAuth(event, checkCsrf);
+	if (res.user.role !== 'superadmin') {
+		error(403, 'forbidden');
+	}
+	return res;
 }
 
 export type MemberRole = Exclude<TreeRole, 'local'>;

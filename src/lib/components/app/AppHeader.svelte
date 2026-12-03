@@ -6,6 +6,7 @@
 	import Sun from '@lucide/svelte/icons/sun';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Settings from '@lucide/svelte/icons/settings';
+	import Shield from '@lucide/svelte/icons/shield';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import Languages from '@lucide/svelte/icons/languages';
@@ -64,6 +65,11 @@
 							<div class="truncate text-xs text-muted-foreground">{auth.user.email}</div>
 						</DropdownMenu.Label>
 						<DropdownMenu.Separator />
+						{#if auth.isSuperadmin}
+							<DropdownMenu.Item>
+								{#snippet child({ props })}<a href="/admin" {...props}><Shield />{m.admin_panel()}</a>{/snippet}
+							</DropdownMenu.Item>
+						{/if}
 						{@render menuItems()}
 						<DropdownMenu.Separator />
 						<DropdownMenu.Item onclick={() => auth.logout().then(() => (location.href = '/'))}><LogOut />{m.logout()}</DropdownMenu.Item>

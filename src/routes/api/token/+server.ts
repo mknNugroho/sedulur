@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { ensureUser, getDb } from '#lib/server/db.js';
 import { clearSession, getEnv, isSameOriginRequest, readSession } from '#lib/server/session.js';
 
 export const POST: RequestHandler = async (event) => {
@@ -29,8 +30,20 @@ export const POST: RequestHandler = async (event) => {
 		return json({ error: 'refresh_failed' }, { status: 502 });
 	}
 	const tok = (await res.json()) as { access_token: string; expires_in: number };
+	const db = await getDb(event);
+	const dbUser = await ensureUser(db, env.SUPERADMIN_EMAIL, s, true);
 	return json(
-		{ accessToken: tok.access_token, expiresIn: tok.expires_in, user: { email: s.email, name: s.name, picture: s.picture } },
+		{
+			accessToken: tok.access_token,
+			expiresIn: tok.expires_in,
+			user: {
+				email: dbUser.email,
+				name: dbUser.name ?? s.name,
+				picture: dbUser.picture ?? s.picture,
+				role: dbUser.role,
+				status: dbUser.status
+			}
+		},
 		{ headers: { 'cache-control': 'no-store' } }
 	);
 };

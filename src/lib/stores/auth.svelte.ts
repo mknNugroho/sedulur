@@ -1,6 +1,8 @@
 import { setAuthor } from '#lib/db/ops.js';
 
-export type User = { email: string; name?: string; picture?: string };
+export type UserRole = 'superadmin' | 'user';
+export type UserStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
+export type User = { email: string; name?: string; picture?: string; role?: UserRole; status?: UserStatus };
 export type AppConfig = { authConfigured: boolean; clientId: string | null; appId: string | null; apiKey: string | null };
 
 const USER_KEY = 'sedulur.user';
@@ -12,6 +14,22 @@ class AuthStore {
 	status = $state<'loading' | 'signed-out' | 'signed-in'>('loading');
 	online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
 	config = $state<AppConfig>({ authConfigured: false, clientId: null, appId: null, apiKey: null });
+
+	get isSuperadmin(): boolean {
+		return this.user?.role === 'superadmin';
+	}
+
+	get isApproved(): boolean {
+		return this.user?.role === 'superadmin' || this.user?.status === 'approved';
+	}
+
+	get isPending(): boolean {
+		return this.user?.status === 'pending';
+	}
+
+	get isBlocked(): boolean {
+		return this.user?.status === 'rejected' || this.user?.status === 'suspended';
+	}
 
 	private token: { value: string; exp: number } | null = null;
 	private pending: Promise<string> | null = null;
