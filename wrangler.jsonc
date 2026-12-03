@@ -11,5 +11,17 @@
 	"workers_dev": true,
 	"preview_urls": true,
 	"previews": {},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_id": "6c084f4c-32f8-4477-bad4-14d6ec9019ee"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "MEDIA",
+			"bucket_name": "sedulur-media"
+		}
+	],
 	"observability": { "enabled": true }
 }
