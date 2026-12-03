@@ -20,7 +20,7 @@
 	import Bell from '@lucide/svelte/icons/bell';
 	import { toast } from 'svelte-sonner';
 	import { auth, type UserRole, type UserStatus } from '#lib/stores/auth.svelte.js';
-	import { relativeTime, sexLabel } from '#lib/format.js';
+	import { deceasedLabel, relativeTime, sexLabel } from '#lib/format.js';
 	import { loc } from '#lib/i18n.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -608,7 +608,7 @@
 								<div class="min-w-0 space-y-1">
 									<div class="flex flex-wrap items-center gap-2">
 										<span class="truncate font-medium">{p.name}</span>
-										{#if !p.living}<Badge variant="secondary">{m.deceased_short()}</Badge>{/if}
+										{#if !p.living}<Badge variant="secondary">{deceasedLabel(p.sex)}</Badge>{/if}
 										{#if p.privacy === 'private'}<Badge variant="outline">{m.private_badge()}</Badge>{/if}
 									</div>
 									<p class="truncate text-xs text-muted-foreground">

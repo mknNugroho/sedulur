@@ -8,7 +8,8 @@
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
 	import type { Graph } from '#lib/model/graph.js';
 	import { fullName, initials } from '#lib/model/names.js';
-	import { lifeSpan } from '#lib/format.js';
+	import { deceasedLabel, lifeSpan } from '#lib/format.js';
+	import type { Person } from '#lib/model/types.js';
 	import { mediaUrl } from '#lib/sync/media.js';
 	import { mode } from 'mode-watcher';
 	import { m } from '#lib/paraglide/messages.js';
@@ -122,7 +123,7 @@
 
 		const pills: string[] = [];
 		if (hiddenCount > 0) pills.push(`<span class="sd-more" title="${esc(m.tree_hidden_rels({ n: hiddenCount }))}">+${hiddenCount}</span>`);
-		if (!dd.living) pills.push(`<span class="sd-badge">${esc(m.tree_legend_deceased())}</span>`);
+		if (!dd.living) pills.push(`<span class="sd-badge">${esc(deceasedLabel(dd.sex as Person['sex']))}</span>`);
 
 		const metaParts = [dd.years ? String(dd.years) : '', dd.nickname ? `“${String(dd.nickname)}”` : ''].filter(Boolean);
 		const metaHtml = metaParts.length ? `<div class="sd-years">${esc(metaParts.join(' · '))}</div>` : '';

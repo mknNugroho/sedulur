@@ -21,7 +21,7 @@
 	import PersonPicker from '#lib/components/app/PersonPicker.svelte';
 	import { buildGraph, childrenOf, emptyTreeData, parentsOf, spousesOf, type Graph } from '#lib/model/graph.js';
 	import { fullName } from '#lib/model/names.js';
-	import { fmtDate, lifeSpan, placeName, sexLabel } from '#lib/format.js';
+	import { deceasedLabel, fmtDate, lifeSpan, placeName, sexLabel } from '#lib/format.js';
 	import type { Family, LifeEvent, Person, Place } from '#lib/model/types.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -277,7 +277,7 @@
 					<div class="space-y-1">
 						<Card.Title class="flex flex-wrap items-center gap-2 text-lg">
 							{fullName(selected)}
-							{#if !selected.living}<Badge variant="secondary">{m.deceased_short()}</Badge>{/if}
+							{#if !selected.living}<Badge variant="secondary">{deceasedLabel(selected.sex)}</Badge>{/if}
 						</Card.Title>
 						<Card.Description>
 							{[sexLabel(selected.sex), lifeSpan(selected)].filter(Boolean).join(' · ')}

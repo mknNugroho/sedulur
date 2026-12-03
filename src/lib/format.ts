@@ -7,9 +7,13 @@ import { loc } from '#lib/i18n.js';
 export function lifeSpan(p: Person): string {
 	const b = formatYear(p.birth?.date);
 	const d = formatYear(p.death?.date);
-	if (!b && !d) return p.living ? '' : '†';
+	if (!b && !d) return '';
 	if (p.living) return b ? `${b}` : '';
 	return `${b || '?'} – ${d || '?'}`;
+}
+
+export function deceasedLabel(sex: Person['sex']): string {
+	return sex === 'F' ? m.deceased_short_f() : m.deceased_short();
 }
 
 export function fmtDate(d: Parameters<typeof formatFuzzyDate>[0]): string {

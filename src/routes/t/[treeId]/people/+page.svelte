@@ -19,7 +19,7 @@
 	import { fullName } from '#lib/model/names.js';
 	import { sortKey } from '#lib/model/fuzzy-date.js';
 	import { descendantIds } from '#lib/model/graph.js';
-	import { lifeSpan } from '#lib/format.js';
+	import { deceasedLabel, lifeSpan } from '#lib/format.js';
 	import { newId, upsert } from '#lib/db/plan.js';
 	import type { Person } from '#lib/model/types.js';
 	import PersonPicker from '#lib/components/app/PersonPicker.svelte';
@@ -213,7 +213,7 @@
 								</Item.Description>
 							</Item.Content>
 							{#if !p.living}<Item.Actions>
-									<Badge variant="outline">{m.deceased_short()}</Badge>
+									<Badge variant="outline">{deceasedLabel(p.sex)}</Badge>
 								</Item.Actions>{/if}
 						</a>
 					{/snippet}

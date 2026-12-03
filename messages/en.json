@@ -139,6 +139,7 @@
 	"decade": "{n}s",
 	"deceased": "Deceased",
 	"deceased_short": "Dec.",
+	"deceased_short_f": "Dec.",
 	"default_vocab": "Kinship vocabulary",
 	"delete": "Delete",
 	"delete_person_desc": "Their family links are removed too. You can still undo right after.",
