@@ -149,6 +149,16 @@ export async function syncTree(treeId: string): Promise<SyncReport> {
 	return report;
 }
 
+export async function fullResyncTree(treeId: string): Promise<SyncReport> {
+	await syncTree(treeId);
+	await db.transaction('rw', [db.entities, db.history, db.sync], async () => {
+		await db.entities.where('treeId').equals(treeId).delete();
+		await db.history.where('treeId').equals(treeId).delete();
+		await db.sync.put({ treeId, manifestVersion: '0', processed: {}, baseVersions: {} });
+	});
+	return syncTree(treeId);
+}
+
 export async function updateManifest(tree: Tree, patch: Partial<Manifest>): Promise<void> {
 	if (tree.role === 'local') return;
 	await apiJson(`/api/trees/${encodeURIComponent(tree.id)}`, {

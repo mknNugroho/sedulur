@@ -24,7 +24,7 @@
 	import { db } from '#lib/db/db.js';
 	import { commit, exportRows, type Change } from '#lib/db/ops.js';
 	import { upsert } from '#lib/db/plan.js';
-	import { forgetLocalTree, listMembers, removeMember, shareTree, updateManifest, uploadLocalTree } from '#lib/sync/engine.js';
+	import { forgetLocalTree, fullResyncTree, listMembers, removeMember, shareTree, updateManifest, uploadLocalTree } from '#lib/sync/engine.js';
 	import type { Permission } from '#lib/drive/drive.js';
 	import { exportGedcom, importGedcom } from '#lib/gedcom/gedcom.js';
 	import { CSV_TEMPLATE, importCsv } from '#lib/gedcom/csv.js';
@@ -290,6 +290,20 @@
 		await goto('/');
 	}
 
+	let resyncing = $state(false);
+	async function handleFullResync() {
+		if (!tree || resyncing) return;
+		resyncing = true;
+		try {
+			await fullResyncTree(tree.id);
+			toast.success(m.full_resync_done());
+		} catch {
+			toast.error(m.sync_error());
+		} finally {
+			resyncing = false;
+		}
+	}
+
 	const roleLabel = (r: string) => ({ owner: m.role_owner(), writer: m.role_writer(), reader: m.role_reader(), commenter: m.role_reader(), local: m.role_local() })[r] ?? r;
 </script>
 
@@ -313,6 +327,11 @@
 					<div class="rounded-lg border border-dashed p-3 text-sm">
 						<p class="mb-2">{m.local_tree_note()}</p>
 						<Button size="sm" onclick={moveToDrive}><CloudUpload />{m.move_to_drive()}</Button>
+					</div>
+				{:else if tree.role !== 'local'}
+					<div class="flex flex-wrap gap-2">
+						<Button size="sm" variant="outline" onclick={() => sync.syncNow()}>{m.sync_now()}</Button>
+						<Button size="sm" variant="outline" disabled={resyncing} onclick={handleFullResync}>{m.full_resync()}</Button>
 					</div>
 				{:else}
 					<p class="text-sm text-muted-foreground">{m.local_tree_login()}</p>

@@ -214,6 +214,8 @@
 	"forget_tree_q": "Hapus silsilah dari perangkat ini?",
 	"found_in_drive": "Ditemukan di Cloud",
 	"full_address": "Alamat lengkap",
+	"full_resync": "Muat ulang penuh dari cloud",
+	"full_resync_done": "Data berhasil disinkronkan ulang dari cloud",
 	"general": "Umum",
 	"generation_n": "Gen {n}",
 	"generations_n": "{n} generasi",

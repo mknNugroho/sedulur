@@ -214,6 +214,8 @@
 	"forget_tree_q": "Remove this tree from this device?",
 	"found_in_drive": "Found in Cloud",
 	"full_address": "Full address",
+	"full_resync": "Full resync from cloud",
+	"full_resync_done": "Data re-synced from cloud",
 	"general": "General",
 	"generation_n": "Gen {n}",
 	"generations_n": "{n} generations",
