@@ -1,7 +1,6 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "sedulur",
-	"account_id": "e70d77a03190d787d10207ea5022e2cc",
 	"compatibility_date": "2026-12-02",
 	"compatibility_flags": ["nodejs_als"],
 	"main": ".svelte-kit/cloudflare/_worker.js",
@@ -11,6 +10,5 @@
 	},
 	"workers_dev": true,
 	"preview_urls": true,
-	"routes": [{ "pattern": "sedulur.solusikoding.com", "custom_domain": true }],
 	"observability": { "enabled": true }
 }
