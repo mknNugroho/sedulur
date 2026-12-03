@@ -169,6 +169,21 @@ export function generations(g: Graph, rootId: string): Map<string, number> {
 	return gen;
 }
 
+export function ancestorsOf(g: Graph, rootId: string): Set<string> {
+	const out = new Set<string>();
+	const stack = [rootId];
+	while (stack.length) {
+		const id = stack.pop()!;
+		for (const p of parentsOf(g, id)) {
+			if (!out.has(p.id)) {
+				out.add(p.id);
+				stack.push(p.id);
+			}
+		}
+	}
+	return out;
+}
+
 export function placeUsage(g: Graph, placeId: string): { person: Person; role: 'birth' | 'death' | 'burial' }[] {
 	const out: { person: Person; role: 'birth' | 'death' | 'burial' }[] = [];
 	for (const p of g.persons.values()) {
@@ -201,7 +216,8 @@ export function extractBranch(g: Graph, rootId: string): Graph {
 	for (const f of g.families.values()) {
 		const partnerIds = f.partnerIds.filter((pid) => ids.has(pid));
 		const children = f.children.filter((c) => ids.has(c.personId));
-		if (!partnerIds.length && !children.length) continue;
+		// Only include families whose partners are part of this branch (exclude rootId's parent family)
+		if (!partnerIds.length) continue;
 		td.families.set(f.id, { ...f, partnerIds, children });
 		if (f.marriage?.placeId) placeIds.add(f.marriage.placeId);
 	}

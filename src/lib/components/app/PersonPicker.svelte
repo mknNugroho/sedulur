@@ -7,28 +7,49 @@
 	import { search, personContext } from '#lib/search/search.js';
 	import { fullName } from '#lib/model/names.js';
 	import { lifeSpan } from '#lib/format.js';
+	import type { Graph } from '#lib/model/graph.js';
+	import type { Person } from '#lib/model/types.js';
 	import PersonAvatar from './PersonAvatar.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		value = $bindable(),
 		exclude = [],
+		sexFilter,
+		graph: customGraph,
 		placeholder,
 		onselect
-	}: { value?: string; exclude?: string[]; placeholder?: string; onselect?: (id: string) => void } = $props();
+	}: {
+		value?: string;
+		exclude?: string[];
+		sexFilter?: Person['sex'][];
+		graph?: Graph;
+		placeholder?: string;
+		onselect?: (id: string) => void;
+	} = $props();
 
 	let open = $state(false);
 	let query = $state('');
 
+	const activeGraph = $derived(customGraph ?? current.graph);
+
 	const results = $derived.by(() => {
-		const g = current.graph;
-		const ids = query.trim() && current.index ? search(current.index, query, { type: 'person', limit: 30 }).map((h) => h.id) : [...g.persons.keys()].slice(0, 30);
+		const g = activeGraph;
+		const ids = query.trim() && current.index && !customGraph ? search(current.index, query, { type: 'person', limit: 60 }).map((h) => h.id) : [...g.persons.keys()];
 		return ids
 			.filter((id) => !exclude.includes(id))
 			.map((id) => g.persons.get(id))
-			.filter((p) => !!p);
+			.filter((p): p is Person => {
+				if (!p) return false;
+				if (sexFilter && !sexFilter.includes(p.sex)) return false;
+				if (query.trim() && (customGraph || !current.index)) {
+					return fullName(p).toLowerCase().includes(query.trim().toLowerCase());
+				}
+				return true;
+			})
+			.slice(0, 30);
 	});
-	const selected = $derived(value ? current.graph.persons.get(value) : undefined);
+	const selected = $derived(value ? activeGraph.persons.get(value) : undefined);
 </script>
 
 <Popover.Root bind:open>
@@ -57,7 +78,7 @@
 						<PersonAvatar person={p} class="size-7" />
 						<div class="min-w-0">
 							<div class="truncate">{fullName(p)} <span class="text-muted-foreground">{lifeSpan(p)}</span></div>
-							<div class="truncate text-xs text-muted-foreground">{personContext(current.graph, p.id)}</div>
+							<div class="truncate text-xs text-muted-foreground">{personContext(activeGraph, p.id)}</div>
 						</div>
 					</Command.Item>
 				{/each}

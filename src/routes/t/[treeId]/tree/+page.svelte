@@ -16,6 +16,8 @@
 	import GitFork from '@lucide/svelte/icons/git-fork';
 	import Download from '@lucide/svelte/icons/download';
 	import CopyPlus from '@lucide/svelte/icons/copy-plus';
+	import Link2 from '@lucide/svelte/icons/link-2';
+	import X from '@lucide/svelte/icons/x';
 	import { ulid } from 'ulid';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
@@ -34,7 +36,7 @@
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { current } from '#lib/stores/tree.svelte.js';
 	import { settings } from '#lib/stores/settings.svelte.js';
-	import { kinshipTerm } from '#lib/kinship/kinship.js';
+	import { kinshipTerm, relate } from '#lib/kinship/kinship.js';
 	import { fullName } from '#lib/model/names.js';
 	import { lifeSpan } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -54,10 +56,21 @@
 	let copyOpen = $state(false);
 	let copyName = $state('');
 	let copying = $state(false);
+	let kinOpen = $state(false);
+	let kinA = $state<string | undefined>(current.tree?.homePersonId);
+	let kinB = $state<string | undefined>();
 	let chartRef = $state<{ fitSync: (forPrint?: boolean) => void } | null>(null);
 
 	const branchGraph = $derived(mainId ? extractBranch(g, mainId) : g);
 	const activeGraph = $derived(branchOnly ? branchGraph : g);
+	const kinRel = $derived(kinOpen && kinA && kinB ? relate(activeGraph, kinA, kinB) : null);
+	const kinPath = $derived(kinRel && 'path' in kinRel ? kinRel.path : []);
+	const highlightIds = $derived(
+		kinOpen && kinA && kinB && kinRel && kinRel.type !== 'none'
+			? [kinA, ...kinPath.map((s) => s.id)]
+			: []
+	);
+	const stepLabel = { parent: m.step_parent(), child: m.step_child(), spouse: m.step_spouse() };
 
 	function handlePrint() {
 		chartRef?.fitSync(true);
@@ -219,6 +232,18 @@
 				<GitFork />
 				<span class="hidden md:inline">{m.branch_only()}</span>
 			</Button>
+			<Button
+				variant={kinOpen ? 'default' : 'outline'}
+				size="sm"
+				title={m.nav_kinship()}
+				onclick={() => {
+					kinOpen = !kinOpen;
+					if (kinOpen && !kinA) kinA = mainId;
+				}}
+			>
+				<Link2 />
+				<span class="hidden md:inline">{m.nav_kinship()}</span>
+			</Button>
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
@@ -269,6 +294,71 @@
 				</div>
 			{/if}
 		</div>
+		{#if kinOpen}
+			<div class="flex flex-col gap-2 border-b bg-muted/30 px-3 py-2 text-sm print:hidden">
+				<div class="flex flex-wrap items-center gap-2">
+					<div class="min-w-44 flex-1 sm:max-w-56">
+						<PersonPicker graph={activeGraph} bind:value={kinA} placeholder={m.person_a()} />
+					</div>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						aria-label={m.swap()}
+						onclick={() => ([kinA, kinB] = [kinB, kinA])}
+					>
+						<ArrowLeftRight class="size-4" />
+					</Button>
+					<div class="min-w-44 flex-1 sm:max-w-56">
+						<PersonPicker graph={activeGraph} bind:value={kinB} placeholder={m.person_b()} />
+					</div>
+					{#if kinA && kinB && kinRel}
+						{@const pa = activeGraph.persons.get(kinA)}
+						{@const pb = activeGraph.persons.get(kinB)}
+						{#if pa && pb}
+							<div class="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm">
+								{#if kinRel.type === 'self'}
+									<span class="text-muted-foreground">{m.kinship_same_person()}</span>
+								{:else if kinRel.type === 'none'}
+									<span class="text-muted-foreground">{m.no_results()}</span>
+								{:else}
+									<span class="font-medium">{fullName(pb)}</span>
+									<span class="text-muted-foreground">{m.is_the()}</span>
+									<span class="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-600 dark:text-amber-400">
+										{kinshipTerm(activeGraph, kinA, kinB, settings.vocab, kinRel)}
+									</span>
+									<span class="text-muted-foreground">{m.of_person()}</span>
+									<span class="font-medium">{fullName(pa)}</span>
+								{/if}
+							</div>
+						{/if}
+					{/if}
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						class="ml-auto"
+						aria-label={m.close()}
+						onclick={() => (kinOpen = false)}
+					>
+						<X class="size-4" />
+					</Button>
+				</div>
+				{#if kinPath.length && kinA}
+					{@const startP = activeGraph.persons.get(kinA)}
+					{#if startP}
+						<div class="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+							<span class="font-medium text-foreground">{fullName(startP)}</span>
+							{#each kinPath as step, i (i)}
+								{@const sp = activeGraph.persons.get(step.id)}
+								<span>→</span>
+								<span>{stepLabel[step.via]}</span>
+								<span>:</span>
+								{#if sp}<span class="font-medium text-foreground">{fullName(sp)}</span>{/if}
+							{/each}
+						</div>
+					{/if}
+				{/if}
+			</div>
+		{/if}
 		<div class="min-h-0 flex-1 print:h-[610px] print:w-full print:overflow-hidden">
 			<TreeChart
 				bind:this={chartRef}
@@ -277,6 +367,7 @@
 				graph={activeGraph}
 				{mainId}
 				{orientation}
+				{highlightIds}
 				ancestry={branchOnly ? 0 : +depth}
 				progeny={+depth}
 				onselect={(id) => {

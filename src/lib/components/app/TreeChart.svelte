@@ -22,7 +22,8 @@
 		orientation = 'vertical',
 		onselect,
 		ancestry = 3,
-		progeny = 3
+		progeny = 3,
+		highlightIds = []
 	}: {
 		treeId?: string;
 		homeId?: string;
@@ -32,6 +33,7 @@
 		onselect?: (id: string) => void;
 		ancestry?: number;
 		progeny?: number;
+		highlightIds?: string[];
 	} = $props();
 
 	let el: HTMLDivElement;
@@ -47,6 +49,7 @@
 		updateTree(p?: object): ChartLike;
 		setAncestryDepth(n: number): ChartLike;
 		setProgenyDepth(n: number): ChartLike;
+		setShowSiblingsOfMain?(b: boolean): ChartLike;
 	};
 	let chart: ChartLike | null = null;
 	let photoUrls = $state<Record<string, string>>({});
@@ -100,12 +103,15 @@
 		all_rels_displayed?: boolean;
 	};
 
+	const highlightSet = $derived(new Set(highlightIds));
+
 	function cardHtml(d: CardDatum) {
 		const dd = d.data.data;
 		const id = d.data.id;
 		const tone = dd.sex === 'F' ? 'sd-f' : dd.sex === 'M' ? 'sd-m' : 'sd-u';
 		const main = id === mainId ? ' sd-main' : '';
 		const dead = dd.living ? '' : ' sd-dead';
+		const onPath = highlightSet.has(id) ? ' sd-path' : '';
 		const photo = photoUrls[id];
 		const avatar = photo
 			? `<span class="sd-avatar"><img src="${esc(photo)}" alt="" class="sd-avatar-img" /></span>`
@@ -129,7 +135,7 @@
 		const metaHtml = metaParts.length ? `<div class="sd-years">${esc(metaParts.join(' · '))}</div>` : '';
 		const placeHtml = dd.place ? `<div class="sd-place">${esc(String(dd.place))}</div>` : '';
 
-		return `<div class="sd-card ${tone}${main}${dead}" data-id="${esc(id)}">
+		return `<div class="sd-card ${tone}${main}${dead}${onPath}" data-id="${esc(id)}">
 			${avatar}
 			<div class="sd-body">
 				<div class="sd-top">
@@ -245,6 +251,7 @@
 
 	let lastMain = '';
 	let lastOrient: 'vertical' | 'horizontal' | '' = '';
+	let lastSize = -1;
 	$effect(() => {
 		const data = toData(graph);
 		const id = mainId;
@@ -252,15 +259,37 @@
 		const depthP = progeny;
 		const orient = orientation;
 		const _photos = photoUrls;
+		const hi = highlightSet;
 		if (!chart) return;
+		chart.setShowSiblingsOfMain?.(depthA > 0);
 		chart.setAncestryDepth(depthA).setProgenyDepth(depthP);
 		applyOrientation(chart, orient);
 		chart.updateData(data);
 		if (graph.persons.has(id)) chart.updateMainId(id);
-		const pos = lastOrient && lastOrient !== orient ? 'fit' : lastMain !== id ? 'main_to_middle' : 'inherit';
-		chart.updateTree({ tree_position: pos });
+		const pos =
+			(lastOrient && lastOrient !== orient) || (lastSize !== -1 && lastSize !== data.length)
+				? 'fit'
+				: lastMain !== id
+					? 'main_to_middle'
+					: 'inherit';
+		try {
+			chart.updateTree({ tree_position: pos });
+		} catch {
+			chart.updateTree({ initial: true, tree_position: 'fit' });
+		}
 		lastMain = id;
 		lastOrient = orient;
+		lastSize = data.length;
+
+		if (el) {
+			d3.select(el)
+				.selectAll<SVGPathElement, { source?: { data?: { id?: string } }; target?: { data?: { id?: string } } }>('path.link')
+				.classed('sd-link-path', (d) => {
+					const s = d?.source?.data?.id;
+					const t = d?.target?.data?.id;
+					return !!s && !!t && hi.has(s) && hi.has(t);
+				});
+		}
 	});
 </script>
 
@@ -375,6 +404,10 @@
 		border-color: var(--primary);
 		box-shadow: 0 0 0 1.5px var(--primary), 0 8px 20px -6px rgb(0 0 0 / 0.25);
 	}
+	.sd-tree :global(.sd-card.sd-path) {
+		border-color: #f59e0b;
+		box-shadow: 0 0 0 2px #f59e0b, 0 0 18px -2px rgb(245 158 11 / 0.55);
+	}
 	.sd-tree :global(.sd-card.sd-dead) {
 		background: color-mix(in oklch, var(--card) 86%, var(--muted));
 	}
@@ -399,6 +432,11 @@
 	}
 	.sd-tree :global(.link) {
 		stroke: color-mix(in oklch, var(--foreground) 35%, transparent);
+	}
+	.sd-tree :global(path.link.sd-link-path) {
+		stroke: #f59e0b !important;
+		stroke-width: 3px !important;
+		filter: drop-shadow(0 0 5px rgb(245 158 11 / 0.7));
 	}
 	@media print {
 		.sd-tree {

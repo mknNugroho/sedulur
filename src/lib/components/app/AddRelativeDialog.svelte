@@ -11,6 +11,7 @@
 	import FuzzyDateInput from './FuzzyDateInput.svelte';
 	import PersonPicker from './PersonPicker.svelte';
 	import type { FuzzyDate, Person } from '#lib/model/types.js';
+	import { ancestorsOf, childrenOf, descendantsOf, parentsOf, siblingsOf, spousesOf } from '#lib/model/graph.js';
 	import { childFamilyOptions, newPerson, planAddRelative, upsert, type RelativeKind } from '#lib/db/plan.js';
 	import type { Change } from '#lib/db/ops.js';
 	import { fullName } from '#lib/model/names.js';
@@ -32,6 +33,28 @@
 
 	const person = $derived(current.graph.persons.get(personId));
 	const familyOptions = $derived(kind === 'child' ? childFamilyOptions(current.graph, personId) : []);
+
+	const existingSexFilter = $derived<Person['sex'][] | undefined>(
+		kind === 'father' ? ['M'] : kind === 'mother' ? ['F'] : undefined
+	);
+
+	const excludeIds = $derived.by(() => {
+		const g = current.graph;
+		const ex = new Set<string>([personId]);
+		for (const x of parentsOf(g, personId)) ex.add(x.id);
+		for (const x of spousesOf(g, personId)) ex.add(x.id);
+		for (const x of childrenOf(g, personId)) ex.add(x.id);
+		for (const x of siblingsOf(g, personId)) ex.add(x.id);
+		if (kind === 'father' || kind === 'mother' || kind === 'parent') {
+			for (const id of descendantsOf(g, personId)) ex.add(id);
+		} else if (kind === 'child') {
+			for (const id of ancestorsOf(g, personId)) ex.add(id);
+		} else if (kind === 'spouse' || kind === 'sibling') {
+			for (const id of descendantsOf(g, personId)) ex.add(id);
+			for (const id of ancestorsOf(g, personId)) ex.add(id);
+		}
+		return [...ex];
+	});
 
 	$effect(() => {
 		if (!open) return;
@@ -139,7 +162,7 @@
 					</Field.Group>
 				</Tabs.Content>
 				<Tabs.Content value="existing" class="pt-3">
-					<PersonPicker bind:value={existingId} exclude={[personId]} />
+					<PersonPicker bind:value={existingId} exclude={excludeIds} sexFilter={existingSexFilter} />
 				</Tabs.Content>
 				<Tabs.Content value="bulk" class="pt-3">
 					<Field.Field>

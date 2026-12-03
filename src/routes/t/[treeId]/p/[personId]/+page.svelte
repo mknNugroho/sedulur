@@ -41,7 +41,7 @@
 	import { childrenOf, parentsOf, siblingsOf, type Graph } from '#lib/model/graph.js';
 	import { fullName } from '#lib/model/names.js';
 	import { sortKey } from '#lib/model/fuzzy-date.js';
-	import { age, fmtDate, lifeSpan, placeLabel, relativeTime } from '#lib/format.js';
+	import { age, deceasedLabel, fmtDate, lifeSpan, placeLabel, relativeTime } from '#lib/format.js';
 	import { planDeletePerson, planMergePersons, planUnlink, remove, upsert, type RelativeKind } from '#lib/db/plan.js';
 	import { kinshipTerm } from '#lib/kinship/kinship.js';
 	import { formatHijri, formatJavanese, fuzzyToUtc } from '#lib/calendar/calendar.js';
@@ -207,7 +207,10 @@
 	<Item.Root size="sm" class="relative min-h-12 px-2 has-[a:hover]:bg-muted/50">
 		<Item.Media><PersonAvatar person={x} class="size-9" /></Item.Media>
 		<Item.Content class="min-w-0">
-			<Item.Title class="truncate"><a href={`${base}/p/${x.id}`} class="after:absolute after:inset-0 after:rounded-md">{fullName(x)}</a></Item.Title>
+			<Item.Title class="flex items-center gap-1.5 truncate">
+				<a href={`${base}/p/${x.id}`} class="truncate after:absolute after:inset-0 after:rounded-md">{fullName(x)}</a>
+				{#if !x.living}<Badge variant="outline" class="shrink-0 text-[10px]">{deceasedLabel(x.sex)}</Badge>{/if}
+			</Item.Title>
 			<Item.Description class="truncate">{[sub, lifeSpan(x)].filter(Boolean).join(' · ')}</Item.Description>
 		</Item.Content>
 		{#if unlinkKind && current.canEdit}
@@ -243,6 +246,7 @@
 					{#if lifeSpan(p)}<span>{lifeSpan(p)}</span>{/if}
 					{#if age(p) !== null}<span>· {p.living ? m.age_years({ n: age(p)! }) : m.died_at_age({ n: age(p)! })}</span>{/if}
 					{#if p.clan}<Badge variant="secondary">{p.clan.system === 'other' ? '' : p.clan.system === 'marga' ? 'Marga ' : 'Suku '}{p.clan.name}</Badge>{/if}
+					{#if !p.living}<Badge variant="secondary">{deceasedLabel(p.sex)}</Badge>{/if}
 					{#if p.privacy === 'private'}<Badge variant="outline"><Lock class="size-3" />{m.private_badge()}</Badge>{/if}
 					{#if home === p.id}<Badge><Star class="size-3" />{m.home_person()}</Badge>{/if}
 					{#if claimedId === p.id}<Badge variant="default"><UserCheck class="size-3" />{m.claimed_me_badge()}</Badge>{/if}
