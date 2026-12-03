@@ -99,8 +99,10 @@ class AuthStore {
 		this.token = null;
 	}
 
-	login(next = location.pathname) {
-		location.href = `/auth/login?next=${encodeURIComponent(next)}`;
+	login(next = location.pathname, mode: 'login' | 'link' = 'login') {
+		const q = new URLSearchParams({ next });
+		if (mode === 'link') q.set('mode', 'link');
+		location.href = `/auth/login?${q}`;
 	}
 
 	completeSession(user: User, token = 'wa-session', expiresIn = 3600) {

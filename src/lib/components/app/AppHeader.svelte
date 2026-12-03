@@ -7,6 +7,7 @@
 	import Moon from '@lucide/svelte/icons/moon';
 	import Settings from '@lucide/svelte/icons/settings';
 	import Shield from '@lucide/svelte/icons/shield';
+	import UserCog from '@lucide/svelte/icons/user-cog';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -66,6 +67,9 @@
 							<div class="truncate text-xs text-muted-foreground">{auth.user.phone ?? auth.user.email}</div>
 						</DropdownMenu.Label>
 						<DropdownMenu.Separator />
+						<DropdownMenu.Item>
+							{#snippet child({ props })}<a href="/profile" {...props}><UserCog />{m.open_profile()}</a>{/snippet}
+						</DropdownMenu.Item>
 						{#if auth.isSuperadmin}
 							<DropdownMenu.Item>
 								{#snippet child({ props })}<a href="/admin" {...props}><Shield />{m.admin_panel()}</a>{/snippet}

@@ -237,7 +237,7 @@ export async function ensureUser(
 	return existing;
 }
 
-export async function requireAuth(event: RequestEvent, checkCsrf = false): Promise<{ session: Session; db: D1Database; user: UserRow }> {
+export async function requireSession(event: RequestEvent, checkCsrf = false): Promise<{ session: Session; db: D1Database; user: UserRow }> {
 	if (checkCsrf && !isSameOriginRequest(event)) {
 		error(403, 'forbidden');
 	}
@@ -251,10 +251,28 @@ export async function requireAuth(event: RequestEvent, checkCsrf = false): Promi
 	}
 	const db = await getDb(event);
 	const user = await ensureUser(db, env.SUPERADMIN_EMAIL, session);
-	if (user.status !== 'approved') {
+	return { session, db, user };
+}
+
+export async function mergeUserAccount(db: D1Database, fromEmail: string, toEmail: string): Promise<void> {
+	const from = fromEmail.toLowerCase();
+	const to = toEmail.toLowerCase();
+	if (from === to) return;
+	await db.batch([
+		db.prepare('INSERT OR IGNORE INTO tree_members (tree_id, email, role, invited_by, created_at) SELECT tree_id, ?, role, invited_by, created_at FROM tree_members WHERE email = ?').bind(to, from),
+		db.prepare('DELETE FROM tree_members WHERE email = ?').bind(from),
+		db.prepare('UPDATE trees SET owner_email = ? WHERE owner_email = ?').bind(to, from),
+		db.prepare('UPDATE suggestions SET author = ? WHERE author = ?').bind(to, from),
+		db.prepare('DELETE FROM users WHERE email = ?').bind(from)
+	]);
+}
+
+export async function requireAuth(event: RequestEvent, checkCsrf = false): Promise<{ session: Session; db: D1Database; user: UserRow }> {
+	const res = await requireSession(event, checkCsrf);
+	if (res.user.status !== 'approved') {
 		error(403, 'account_not_approved');
 	}
-	return { session, db, user };
+	return res;
 }
 
 export async function requireSuperadmin(event: RequestEvent, checkCsrf = false): Promise<{ session: Session; db: D1Database; user: UserRow }> {

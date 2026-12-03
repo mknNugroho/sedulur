@@ -1,13 +1,19 @@
 import { redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { OAUTH_COOKIE, SCOPES, cookieOptions, pkceChallenge, randomString, requireAuthEnv, safeRedirectPath, seal } from '#lib/server/session.js';
+import { OAUTH_COOKIE, SCOPES, cookieOptions, pkceChallenge, randomString, readSession, requireAuthEnv, safeRedirectPath, seal } from '#lib/server/session.js';
 
 export const GET: RequestHandler = async (event) => {
 	const env = requireAuthEnv(event);
 	const state = randomString(16);
 	const verifier = randomString(48);
 	const safeNext = safeRedirectPath(event.url.searchParams.get('next'), event.url.origin);
-	event.cookies.set(OAUTH_COOKIE, await seal(env.SESSION_SECRET, { state, verifier, next: safeNext }, 'oauth'), cookieOptions(event, 600));
+	const mode = event.url.searchParams.get('mode') === 'link' ? 'link' : 'login';
+	const existing = mode === 'link' ? await readSession(event, env.SESSION_SECRET) : null;
+	event.cookies.set(
+		OAUTH_COOKIE,
+		await seal(env.SESSION_SECRET, { state, verifier, next: safeNext, mode, linkFrom: existing?.email }, 'oauth'),
+		cookieOptions(event, 600)
+	);
 
 	const params = new URLSearchParams({
 		client_id: env.GOOGLE_CLIENT_ID,
