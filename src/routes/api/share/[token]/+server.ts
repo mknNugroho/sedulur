@@ -11,6 +11,7 @@ type ShareRow = {
 	access_code: string | null;
 	hide_private: number;
 	hide_living: number;
+	allow_suggestions: number;
 	expires_at: number | null;
 	revoked_at: number | null;
 };
@@ -106,6 +107,7 @@ async function loadPublicTree(db: D1Database, share: ShareRow) {
 	return {
 		requiresCode: false,
 		hideLiving: share.hide_living !== 0,
+		allowSuggestions: share.allow_suggestions !== 0,
 		expiresAt: share.expires_at ?? undefined,
 		tree: {
 			id: tree.id,
@@ -121,7 +123,7 @@ async function loadPublicTree(db: D1Database, share: ShareRow) {
 
 async function getValidShare(db: D1Database, token: string): Promise<ShareRow> {
 	const share = await db
-		.prepare('SELECT token, tree_id, access_code, hide_private, hide_living, expires_at, revoked_at FROM public_shares WHERE token = ?')
+		.prepare('SELECT token, tree_id, access_code, hide_private, hide_living, allow_suggestions, expires_at, revoked_at FROM public_shares WHERE token = ?')
 		.bind(token)
 		.first<ShareRow>();
 	if (!share || share.revoked_at) error(404, 'share_not_found');

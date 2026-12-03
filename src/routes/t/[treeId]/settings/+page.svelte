@@ -48,6 +48,7 @@
 		accessCode?: string;
 		hidePrivate: boolean;
 		hideLiving: boolean;
+		allowSuggestions: boolean;
 		expiresAt?: number;
 		viewCount: number;
 		revokedAt?: number;
@@ -79,6 +80,7 @@
 	let shareCode = $state('');
 	let shareHidePrivate = $state(true);
 	let shareHideLiving = $state(true);
+	let shareAllowSuggestions = $state(true);
 	let shareExpiry = $state('168');
 	let creatingShare = $state(false);
 
@@ -141,6 +143,7 @@
 					accessCode: shareCode.trim() || undefined,
 					hidePrivate: shareHidePrivate,
 					hideLiving: shareHideLiving,
+					allowSuggestions: shareAllowSuggestions,
 					expiresInHours: hours
 				})
 			});
@@ -438,6 +441,10 @@
 						<Field.Field orientation="horizontal">
 							<Switch id="share-hide-living" bind:checked={shareHideLiving} />
 							<Field.Label for="share-hide-living">{m.hide_living_details()}</Field.Label>
+						</Field.Field>
+						<Field.Field orientation="horizontal">
+							<Switch id="share-allow-suggestions" bind:checked={shareAllowSuggestions} />
+							<Field.Label for="share-allow-suggestions">{m.allow_guest_suggestions()}</Field.Label>
 						</Field.Field>
 					</form>
 					{#if publicShares?.length}
