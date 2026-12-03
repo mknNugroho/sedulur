@@ -1,8 +1,9 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { clearSession, getEnv, readSession } from '#lib/server/session.js';
+import { clearSession, getEnv, isSameOriginRequest, readSession } from '#lib/server/session.js';
 
 export const POST: RequestHandler = async (event) => {
+	if (!isSameOriginRequest(event)) return json({ error: 'forbidden' }, { status: 403 });
 	const env = getEnv(event);
 	if (env.SESSION_SECRET) {
 		const s = await readSession(event, env.SESSION_SECRET);

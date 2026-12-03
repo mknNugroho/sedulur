@@ -10,6 +10,24 @@ export type GeoResult = {
 
 const UA = 'Sedulur/1.0 (family tree web app)';
 const TTL = 60 * 60 * 24 * 30;
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX = 60;
+const buckets = new Map<string, { count: number; resetAt: number }>();
+
+export function allowGeoRequest(event: RequestEvent): boolean {
+	if (event.request.headers.get('sec-fetch-site') === 'cross-site') return false;
+	const ip = event.request.headers.get('cf-connecting-ip') ?? event.getClientAddress();
+	const now = Date.now();
+	const cur = buckets.get(ip);
+	if (!cur || cur.resetAt <= now) {
+		if (buckets.size > 5000) buckets.clear();
+		buckets.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
+		return true;
+	}
+	if (cur.count >= RATE_MAX) return false;
+	cur.count++;
+	return true;
+}
 
 export async function cached(event: RequestEvent, cacheKey: string, load: () => Promise<GeoResult[]>): Promise<Response> {
 	const cache = event.platform?.caches?.default;
