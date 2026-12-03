@@ -198,7 +198,8 @@ export function extractBranch(g: Graph, rootId: string): Graph {
 	const td = emptyTreeData();
 	if (!g.persons.has(rootId)) return buildGraph(td);
 
-	const ids = descendantsOf(g, rootId);
+	const ids = descendantIds(g, rootId);
+	ids.add(rootId);
 	for (const pid of [...ids]) {
 		for (const sp of spousesOf(g, pid)) ids.add(sp.id);
 	}
