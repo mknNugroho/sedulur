@@ -13,6 +13,7 @@
 			<li>Gunakan Sedulur hanya untuk mencatat data keluarga yang Anda berhak catat. Hormati privasi anggota keluarga yang masih hidup dan hanya undang pihak yang berwenang.</li>
 			<li>Istilah kekerabatan daerah yang ditampilkan bersifat bantuan dan bisa berbeda antar keluarga atau wilayah.</li>
 			<li>Kami dapat mengubah atau menghentikan layanan sewaktu-waktu. Anda dapat mengekspor data Anda dalam format terbuka (JSON dan GEDCOM 7) kapan saja agar tetap dapat digunakan tanpa aplikasi ini.</li>
+			<li>Aplikasi ini merupakan versi modifikasi dari <a href="https://github.com/Solusi-Koding/sedulur" target="_blank" rel="noopener">Solusi-Koding/sedulur</a> dan dirilis di bawah lisensi <strong>AGPL-3.0-or-later</strong>. Kode sumber versi modifikasi tersedia di <a href="https://github.com/mknNugroho/sedulur" target="_blank" rel="noopener">github.com/mknNugroho/sedulur</a>.</li>
 		</ol>
 	</div>
 </main>

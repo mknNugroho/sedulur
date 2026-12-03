@@ -2,9 +2,8 @@
 	import Search from '@lucide/svelte/icons/search';
 	import MapPin from '@lucide/svelte/icons/map-pin';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
-	import Folder from '@lucide/svelte/icons/folder';
-	import FileJson from '@lucide/svelte/icons/file-braces';
-	import Image from '@lucide/svelte/icons/image';
+	import KeyRound from '@lucide/svelte/icons/key-round';
+	import Lock from '@lucide/svelte/icons/lock';
 	import CloudCheck from '@lucide/svelte/icons/cloud-check';
 	import Check from '@lucide/svelte/icons/check';
 	import { m } from '#lib/paraglide/messages.js';
@@ -111,12 +110,21 @@
 {/snippet}
 
 {#snippet driveVisual()}
-	<div class="space-y-1 font-mono text-xs">
-		<p class="flex items-center gap-1.5"><Folder class="size-3.5 text-amber-600" />Sedulur / Bani Umar</p>
-		{#each [{ Icon: FileJson, name: 'tree.json' }, { Icon: Folder, name: 'changes/' }, { Icon: Image, name: 'media/' }] as f (f.name)}
-			<p class="flex items-center gap-1.5 pl-5 text-muted-foreground"><f.Icon class="size-3.5" />{f.name}</p>
-		{/each}
-		<p class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2 py-0.5 font-sans text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"><CloudCheck class="size-3.5" />{m.sync_done()}</p>
+	<div class="flex h-full flex-col justify-center gap-2 text-xs">
+		<div class="flex items-center justify-between rounded-md border bg-background px-2.5 py-1.5">
+			<span class="font-medium">Bani Umar</span>
+			<span class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+				<CloudCheck class="size-3" />{m.sync_done()}
+			</span>
+		</div>
+		<div class="flex items-center gap-2 rounded-md bg-background px-2.5 py-1.5 text-muted-foreground">
+			<KeyRound class="size-3.5 shrink-0 text-amber-600" />
+			<span class="truncate">{m.invite_code_title()}: <strong class="font-mono text-foreground">BANI-8K2</strong></span>
+		</div>
+		<div class="flex items-center gap-2 rounded-md bg-background px-2.5 py-1.5 text-muted-foreground">
+			<Lock class="size-3.5 shrink-0 text-sky-600" />
+			<span class="truncate">{m.public_share_badge()}</span>
+		</div>
 	</div>
 {/snippet}
 
