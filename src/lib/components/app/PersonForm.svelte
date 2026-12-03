@@ -10,6 +10,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import FuzzyDateInput from './FuzzyDateInput.svelte';
 	import TagInput from './TagInput.svelte';
 	import PlacePicker from './PlacePicker.svelte';
@@ -175,7 +176,10 @@
 			</Field.Group>
 
 			{#if !more}
-				<Button type="button" variant="ghost" class="w-full" onclick={() => (more = true)}>{m.more_fields()}</Button>
+				<Button type="button" variant="outline" class="w-full justify-between text-muted-foreground" onclick={() => (more = true)}>
+					<span>{m.more_fields()}</span>
+					<ChevronDown class="size-4" />
+				</Button>
 			{:else}
 				<Separator />
 				<Field.Group class="min-w-0">
