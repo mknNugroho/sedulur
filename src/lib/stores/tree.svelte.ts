@@ -53,8 +53,8 @@ class TreeState {
 						event: data.events,
 						media: data.media,
 						note: data.notes
-					}[r.kind] as Map<string, unknown>;
-					target.set(r.id, r.data);
+					}[r.kind] as Map<string, unknown> | undefined;
+					if (target) target.set(r.id, r.data);
 				}
 				this.graph = buildGraph(data);
 				this.loaded = true;

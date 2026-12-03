@@ -1,6 +1,6 @@
 import { ulid } from 'ulid';
 import { db, kvGet, kvSet, type Op, type SyncRow } from '#lib/db/db.js';
-import { applyRemoteOps, commit, getDeviceId, mergeBaseRows, reduceOps, type BaseRow, type Change } from '#lib/db/ops.js';
+import { applyRemoteOps, commit, getDeviceId, isValidOp, mergeBaseRows, reduceOps, type BaseRow, type Change } from '#lib/db/ops.js';
 import type { Tree, TreeRole } from '#lib/model/types.js';
 import * as drive from '#lib/drive/drive.js';
 
@@ -91,7 +91,9 @@ export async function attachRemoteTree(folderId: string): Promise<Tree> {
 	const manifestFile = children.find((f) => f.name === MANIFEST);
 	if (!manifestFile) throw new Error('not_a_tree');
 	const manifest = await drive.readJson<Manifest>(manifestFile.id);
-	if (manifest.format !== 'sedulur-tree') throw new Error('not_a_tree');
+	if (!manifest || typeof manifest !== 'object' || manifest.format !== 'sedulur-tree' || typeof manifest.id !== 'string' || !manifest.id || typeof manifest.name !== 'string') {
+		throw new Error('not_a_tree');
+	}
 	const sub = (name: string) => children.find((f) => f.name === name && f.mimeType === drive.FOLDER_MIME)?.id;
 	const existing = await db.trees.get(manifest.id);
 	const tree: Tree = {
@@ -133,12 +135,12 @@ function parseJsonl(text: string): Op[] {
 		.filter((l) => l.trim())
 		.map((l) => {
 			try {
-				return JSON.parse(l) as Op;
+				return JSON.parse(l) as unknown;
 			} catch {
 				return null;
 			}
 		})
-		.filter((o): o is Op => !!o && typeof o.h === 'string' && typeof o.e === 'string');
+		.filter(isValidOp);
 }
 
 async function pool<T>(items: T[], n: number, fn: (t: T) => Promise<void>) {
@@ -258,7 +260,19 @@ export async function listSuggestions(tree: Tree): Promise<Suggestion[]> {
 	const out: Suggestion[] = [];
 	await pool(files.slice(0, 200), 4, async (f) => {
 		try {
-			out.push({ ...(await drive.readJson<Suggestion>(f.id)), fileId: f.id });
+			const raw = await drive.readJson<Partial<Suggestion>>(f.id);
+			if (
+				!raw ||
+				typeof raw !== 'object' ||
+				typeof raw.id !== 'string' ||
+				typeof raw.author !== 'string' ||
+				typeof raw.createdAt !== 'number' ||
+				!Array.isArray(raw.ops) ||
+				!['pending', 'approved', 'rejected'].includes(raw.status ?? '')
+			) {
+				return;
+			}
+			out.push({ ...(raw as Suggestion), ops: raw.ops.filter(isValidOp), fileId: f.id });
 		} catch {
 			// unreadable suggestion, skip
 		}
@@ -267,8 +281,9 @@ export async function listSuggestions(tree: Tree): Promise<Suggestion[]> {
 }
 
 export async function reviewSuggestion(tree: Tree, s: Suggestion, decision: 'approved' | 'rejected', reviewer: string, reason?: string, edited?: Change[]) {
+	if (s.status !== 'pending') return;
 	if (decision === 'approved') {
-		const changes = edited ?? s.ops.map((o) => ({ kind: o.k, id: o.e, patch: o.p }));
+		const changes = edited ?? s.ops.filter(isValidOp).map((o) => ({ kind: o.k, id: o.e, patch: o.p }));
 		await commit(tree.id, changes);
 	}
 	const next: Suggestion = { ...s, status: decision, reviewedBy: reviewer, reviewedAt: Date.now(), reason };

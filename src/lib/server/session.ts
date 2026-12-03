@@ -58,21 +58,47 @@ async function key(secret: string): Promise<CryptoKey> {
 	return crypto.subtle.importKey('raw', hash, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 
-export async function seal(secret: string, value: unknown): Promise<string> {
+export async function seal(secret: string, value: unknown, purpose = 'session'): Promise<string> {
 	const iv = crypto.getRandomValues(new Uint8Array(12));
-	const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await key(secret), enc.encode(JSON.stringify(value))));
+	const ct = new Uint8Array(
+		await crypto.subtle.encrypt(
+			{ name: 'AES-GCM', iv, additionalData: enc.encode(purpose) },
+			await key(secret),
+			enc.encode(JSON.stringify(value))
+		)
+	);
 	return `${b64url(iv)}.${b64url(ct)}`;
 }
 
-export async function unseal<T>(secret: string, token: string | undefined): Promise<T | null> {
+export async function unseal<T>(secret: string, token: string | undefined, purpose = 'session'): Promise<T | null> {
 	if (!token) return null;
 	const [iv, ct] = token.split('.');
 	if (!iv || !ct) return null;
 	try {
-		const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64url(iv) }, await key(secret), fromB64url(ct));
+		const pt = await crypto.subtle.decrypt(
+			{ name: 'AES-GCM', iv: fromB64url(iv), additionalData: enc.encode(purpose) },
+			await key(secret),
+			fromB64url(ct)
+		);
 		return JSON.parse(dec.decode(pt)) as T;
 	} catch {
 		return null;
+	}
+}
+
+export function isSameOriginRequest(event: RequestEvent): boolean {
+	const origin = event.request.headers.get('origin');
+	if (origin) return origin === event.url.origin;
+	return event.request.headers.get('sec-fetch-site') === 'same-origin';
+}
+
+export function safeRedirectPath(next: string | null, origin: string): string {
+	if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/';
+	try {
+		const parsed = new URL(next, origin);
+		return parsed.origin === origin ? `${parsed.pathname}${parsed.search}${parsed.hash}` : '/';
+	} catch {
+		return '/';
 	}
 }
 

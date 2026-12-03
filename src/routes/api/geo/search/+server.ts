@@ -1,8 +1,9 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { cached, searchPlaces, type Bias } from '#lib/server/geo.js';
+import { allowGeoRequest, cached, searchPlaces, type Bias } from '#lib/server/geo.js';
 
 export const GET: RequestHandler = async (event) => {
+	if (!allowGeoRequest(event)) return json({ results: [] }, { status: 429 });
 	const sp = event.url.searchParams;
 	const q = (sp.get('q') ?? '').trim().slice(0, 120);
 	const lang = sp.get('lang') === 'en' ? 'en' : 'id';

@@ -1,12 +1,11 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { clearSession, getEnv, readSession } from '#lib/server/session.js';
+import { clearSession, getEnv, isSameOriginRequest, readSession } from '#lib/server/session.js';
 
 export const POST: RequestHandler = async (event) => {
 	const env = getEnv(event);
 	if (!env.SESSION_SECRET || !env.GOOGLE_CLIENT_ID) return json({ error: 'not_configured' }, { status: 503 });
-	const origin = event.request.headers.get('origin');
-	if (origin && origin !== event.url.origin) return json({ error: 'forbidden' }, { status: 403 });
+	if (!isSameOriginRequest(event)) return json({ error: 'forbidden' }, { status: 403 });
 
 	const s = await readSession(event, env.SESSION_SECRET);
 	if (!s) return json({ error: 'unauthenticated' }, { status: 401 });

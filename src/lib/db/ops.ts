@@ -1,8 +1,35 @@
 import { ulid } from 'ulid';
-import type { EntityKind } from '#lib/model/types.js';
+import { ENTITY_KINDS, type EntityKind } from '#lib/model/types.js';
 import { HlcClock, type Hlc } from '#lib/sync/hlc.js';
 import { db, kvGet, kvSet, type EntityRow, type FieldValue, type Op, type Patch } from './db';
 import { DELETED, materialize } from './codec';
+
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function isSafeKey(k: string): boolean {
+	return k.length > 0 && !UNSAFE_KEYS.has(k);
+}
+
+export function isValidKind(k: unknown): k is EntityKind {
+	return typeof k === 'string' && (ENTITY_KINDS as readonly string[]).includes(k);
+}
+
+export function isValidOp(o: unknown): o is Op {
+	if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
+	const op = o as Record<string, unknown>;
+	return (
+		typeof op.id === 'string' &&
+		op.id.length > 0 &&
+		isValidKind(op.k) &&
+		typeof op.e === 'string' &&
+		op.e.length > 0 &&
+		typeof op.h === 'string' &&
+		op.h.length > 0 &&
+		!!op.p &&
+		typeof op.p === 'object' &&
+		!Array.isArray(op.p)
+	);
+}
 
 let clock: HlcClock | null = null;
 let author: string | undefined;
@@ -40,6 +67,7 @@ function emptyRow(treeId: string, kind: EntityKind, id: string): EntityRow {
 function applyToRow(row: EntityRow, patch: Patch, h: Hlc, force: boolean): boolean {
 	let changed = false;
 	for (const [k, v] of Object.entries(patch)) {
+		if (!isSafeKey(k)) continue;
 		const cur = row.clocks[k];
 		if (!force && cur && cur >= h) continue;
 		row.clocks[k] = h;
@@ -91,6 +119,7 @@ export async function applyRemoteOps(treeId: string, ops: Op[]): Promise<number>
 	await db.transaction('rw', [db.entities, db.history], async () => {
 		const cache = new Map<string, EntityRow>();
 		for (const op of ops) {
+			if (!isValidOp(op)) continue;
 			c.receive(op.h);
 			const key = `${op.k}|${op.e}`;
 			const row = cache.get(key) ?? (await db.entities.get([treeId, op.k, op.e])) ?? emptyRow(treeId, op.k, op.e);
@@ -108,16 +137,19 @@ export async function applyRemoteOps(treeId: string, ops: Op[]): Promise<number>
 export type BaseRow = { k: EntityKind; e: string; f: Record<string, FieldValue>; c: Record<string, Hlc> };
 
 export async function mergeBaseRows(treeId: string, rows: BaseRow[]): Promise<number> {
+	if (!Array.isArray(rows) || !rows.length) return 0;
 	const c = await getClock();
 	let changed = 0;
 	await db.transaction('rw', [db.entities], async () => {
 		const out: EntityRow[] = [];
 		for (const r of rows) {
+			if (!r || typeof r !== 'object' || !isValidKind(r.k) || typeof r.e !== 'string' || !r.e || !r.f || typeof r.f !== 'object' || !r.c || typeof r.c !== 'object') continue;
 			const row = (await db.entities.get([treeId, r.k, r.e])) ?? emptyRow(treeId, r.k, r.e);
 			let rowChanged = false;
 			for (const [field, h] of Object.entries(r.c)) {
+				if (!isSafeKey(field) || typeof h !== 'string' || !h) continue;
 				c.receive(h);
-				const value = field in r.f ? r.f[field] : null;
+				const value = Object.prototype.hasOwnProperty.call(r.f, field) ? r.f[field] : null;
 				if (applyToRow(row, { [field]: value }, h, false)) rowChanged = true;
 			}
 			if (rowChanged) {
@@ -138,8 +170,12 @@ export async function exportRows(treeId: string): Promise<BaseRow[]> {
 // Reduces ops to the latest value per field, the format used for compacted base files.
 export function reduceOps(base: BaseRow[], ops: Op[]): BaseRow[] {
 	const map = new Map<string, BaseRow>();
-	for (const r of base) map.set(`${r.k}|${r.e}`, { k: r.k, e: r.e, f: { ...r.f }, c: { ...r.c } });
+	for (const r of base) {
+		if (!r || typeof r !== 'object' || !isValidKind(r.k) || typeof r.e !== 'string' || !r.e) continue;
+		map.set(`${r.k}|${r.e}`, { k: r.k, e: r.e, f: { ...r.f }, c: { ...r.c } });
+	}
 	for (const op of ops) {
+		if (!isValidOp(op)) continue;
 		const key = `${op.k}|${op.e}`;
 		let r = map.get(key);
 		if (!r) {
@@ -147,6 +183,7 @@ export function reduceOps(base: BaseRow[], ops: Op[]): BaseRow[] {
 			map.set(key, r);
 		}
 		for (const [field, v] of Object.entries(op.p)) {
+			if (!isSafeKey(field)) continue;
 			if (r.c[field] && r.c[field] >= op.h) continue;
 			r.c[field] = op.h;
 			if (v === null || v === undefined) delete r.f[field];
