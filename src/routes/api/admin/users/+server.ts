@@ -9,7 +9,7 @@ export const GET: RequestHandler = async (event) => {
 	const [usersRes, treesRow, membersRow] = await Promise.all([
 		db
 			.prepare(
-				`SELECT email, name, picture, role, status, note, created_at, approved_at, approved_by, last_login_at
+				`SELECT email, name, picture, phone, auth_provider, role, status, note, created_at, approved_at, approved_by, last_login_at
 				 FROM users
 				 ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 WHEN 'suspended' THEN 2 ELSE 3 END, created_at DESC`
 			)
@@ -23,6 +23,8 @@ export const GET: RequestHandler = async (event) => {
 			email: u.email,
 			name: u.name ?? undefined,
 			picture: u.picture ?? undefined,
+			phone: u.phone ?? undefined,
+			authProvider: u.auth_provider ?? 'google',
 			role: u.role,
 			status: u.status,
 			note: u.note ?? undefined,

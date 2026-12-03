@@ -6,13 +6,15 @@ export const OAUTH_COOKIE = 'sd_oauth';
 
 export const SCOPES = ['openid', 'email', 'profile'];
 
-export type Session = { rt: string; email: string; name?: string; picture?: string };
+export type Session = { rt?: string; email: string; name?: string; picture?: string; phone?: string; provider?: 'google' | 'wa' };
 
 type Env = {
 	GOOGLE_CLIENT_ID: string;
 	GOOGLE_CLIENT_SECRET: string;
 	SESSION_SECRET: string;
 	SUPERADMIN_EMAIL?: string;
+	WA_GATEWAY_URL?: string;
+	WA_GATEWAY_TOKEN?: string;
 	GOOGLE_APP_ID?: string;
 	GOOGLE_API_KEY?: string;
 };
@@ -25,6 +27,8 @@ export function getEnv(event: RequestEvent): Env {
 		GOOGLE_CLIENT_SECRET: e.GOOGLE_CLIENT_SECRET ?? p.GOOGLE_CLIENT_SECRET ?? '',
 		SESSION_SECRET: e.SESSION_SECRET ?? p.SESSION_SECRET ?? '',
 		SUPERADMIN_EMAIL: e.SUPERADMIN_EMAIL ?? p.SUPERADMIN_EMAIL,
+		WA_GATEWAY_URL: e.WA_GATEWAY_URL ?? p.WA_GATEWAY_URL,
+		WA_GATEWAY_TOKEN: e.WA_GATEWAY_TOKEN ?? p.WA_GATEWAY_TOKEN,
 		GOOGLE_APP_ID: e.GOOGLE_APP_ID ?? p.GOOGLE_APP_ID,
 		GOOGLE_API_KEY: e.GOOGLE_API_KEY ?? p.GOOGLE_API_KEY
 	};

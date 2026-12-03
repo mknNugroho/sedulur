@@ -2,8 +2,16 @@ import { setAuthor } from '#lib/db/ops.js';
 
 export type UserRole = 'superadmin' | 'user';
 export type UserStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
-export type User = { email: string; name?: string; picture?: string; role?: UserRole; status?: UserStatus };
-export type AppConfig = { authConfigured: boolean; clientId: string | null; appId: string | null; apiKey: string | null };
+export type User = {
+	email: string;
+	name?: string;
+	picture?: string;
+	phone?: string;
+	authProvider?: 'google' | 'whatsapp';
+	role?: UserRole;
+	status?: UserStatus;
+};
+export type AppConfig = { authConfigured: boolean; waAuthConfigured?: boolean; clientId: string | null; appId: string | null; apiKey: string | null };
 
 const USER_KEY = 'sedulur.user';
 
@@ -13,7 +21,8 @@ class AuthStore {
 	user = $state<User | null>(null);
 	status = $state<'loading' | 'signed-out' | 'signed-in'>('loading');
 	online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
-	config = $state<AppConfig>({ authConfigured: false, clientId: null, appId: null, apiKey: null });
+	config = $state<AppConfig>({ authConfigured: false, waAuthConfigured: false, clientId: null, appId: null, apiKey: null });
+	waDialogOpen = $state(false);
 
 	get isSuperadmin(): boolean {
 		return this.user?.role === 'superadmin';
@@ -49,7 +58,7 @@ class AuthStore {
 		} catch {
 			// offline: keep cached user
 		}
-		if (!this.config.authConfigured && !cached) {
+		if (!this.config.authConfigured && !this.config.waAuthConfigured && !cached) {
 			this.status = 'signed-out';
 			return;
 		}
@@ -92,6 +101,13 @@ class AuthStore {
 
 	login(next = location.pathname) {
 		location.href = `/auth/login?next=${encodeURIComponent(next)}`;
+	}
+
+	completeSession(user: User, token = 'wa-session', expiresIn = 3600) {
+		this.token = { value: token, exp: Date.now() + expiresIn * 1000 };
+		this.setUser(user);
+		localStorage.setItem(USER_KEY, JSON.stringify(user));
+		this.status = 'signed-in';
 	}
 
 	private signOutLocal() {

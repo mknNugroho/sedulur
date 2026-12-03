@@ -8,6 +8,8 @@ declare global {
 				GOOGLE_API_KEY?: string;
 				SESSION_SECRET?: string;
 				SUPERADMIN_EMAIL?: string;
+				WA_GATEWAY_URL?: string;
+				WA_GATEWAY_TOKEN?: string;
 				DB?: D1Database;
 				MEDIA?: R2Bucket;
 			};

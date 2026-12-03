@@ -20,6 +20,7 @@
 	import Shield from '@lucide/svelte/icons/shield';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import LogOut from '@lucide/svelte/icons/log-out';
+	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
 	import HeroVisual from '#lib/components/landing/HeroVisual.svelte';
 	import FeatureGrid from '#lib/components/landing/FeatureGrid.svelte';
@@ -193,7 +194,9 @@
 				</Empty.Media>
 				<Empty.Title>{auth.isPending ? m.account_pending_title() : m.account_blocked_title()}</Empty.Title>
 				<Empty.Description>
-					{auth.isPending ? m.account_pending_desc({ email: auth.user?.email ?? '' }) : m.account_blocked_desc({ email: auth.user?.email ?? '' })}
+					{auth.isPending
+						? m.account_pending_desc({ email: auth.user?.phone ?? auth.user?.email ?? '' })
+						: m.account_blocked_desc({ email: auth.user?.phone ?? auth.user?.email ?? '' })}
 				</Empty.Description>
 			</Empty.Header>
 			<Empty.Content class="flex-row flex-wrap justify-center">
@@ -214,6 +217,11 @@
 					<div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
 						{#if auth.config.authConfigured}
 							<Button size="lg" onclick={() => auth.login('/')}>{m.login_google()}</Button>
+						{/if}
+						{#if auth.config.waAuthConfigured}
+							<Button size="lg" variant="outline" onclick={() => (auth.waDialogOpen = true)}>
+								<MessageCircle />{m.login_wa()}
+							</Button>
 						{/if}
 						<Button size="lg" variant={auth.config.authConfigured ? 'secondary' : 'default'} disabled={demoBusy} onclick={openDemo}>
 							{#if demoBusy}<Spinner />{m.demo_loading()}{:else}<Sparkles />{m.try_demo()}{/if}

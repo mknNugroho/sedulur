@@ -7,6 +7,8 @@ const SCHEMA_STATEMENTS = [
 		email TEXT PRIMARY KEY,
 		name TEXT,
 		picture TEXT,
+		phone TEXT,
+		auth_provider TEXT DEFAULT 'google',
 		role TEXT NOT NULL CHECK (role IN ('superadmin', 'user')),
 		status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'suspended')),
 		note TEXT,
@@ -16,6 +18,27 @@ const SCHEMA_STATEMENTS = [
 		last_login_at INTEGER NOT NULL
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_users_status ON users (status, created_at DESC)`,
+	`CREATE TABLE IF NOT EXISTS otp_codes (
+		id TEXT PRIMARY KEY,
+		phone TEXT NOT NULL,
+		code TEXT NOT NULL,
+		expires_at INTEGER NOT NULL,
+		attempts INTEGER NOT NULL DEFAULT 0,
+		used_at INTEGER,
+		created_at INTEGER NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_otp_codes_phone_created ON otp_codes (phone, created_at DESC)`,
+	`CREATE TABLE IF NOT EXISTS otp_logs (
+		id TEXT PRIMARY KEY,
+		phone TEXT NOT NULL,
+		code TEXT NOT NULL,
+		status TEXT NOT NULL CHECK (status IN ('sent', 'failed', 'verified', 'expired')),
+		provider_response TEXT,
+		ip_hash TEXT,
+		created_at INTEGER NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_otp_logs_created ON otp_logs (created_at DESC)`,
+	`CREATE INDEX IF NOT EXISTS idx_otp_logs_phone ON otp_logs (phone, created_at DESC)`,
 	`CREATE TABLE IF NOT EXISTS trees (
 		id TEXT PRIMARY KEY,
 		name TEXT NOT NULL,
@@ -80,6 +103,14 @@ export async function getDb(event: RequestEvent): Promise<D1Database> {
 	}
 	schemaReady ??= (async () => {
 		await db.batch(SCHEMA_STATEMENTS.map((sql) => db.prepare(sql)));
+		// Safe incremental migrations for existing Fase 1 databases
+		for (const sql of [
+			'ALTER TABLE users ADD COLUMN phone TEXT',
+			"ALTER TABLE users ADD COLUMN auth_provider TEXT DEFAULT 'google'",
+			'CREATE INDEX IF NOT EXISTS idx_users_phone ON users (phone)'
+		]) {
+			await db.prepare(sql).run().catch(() => undefined);
+		}
 	})().catch((e) => {
 		schemaReady = null;
 		throw e;
@@ -105,6 +136,8 @@ export type UserRow = {
 	email: string;
 	name: string | null;
 	picture: string | null;
+	phone: string | null;
+	auth_provider: string | null;
 	role: UserRole;
 	status: UserStatus;
 	note: string | null;
@@ -117,17 +150,18 @@ export type UserRow = {
 export async function ensureUser(
 	db: D1Database,
 	superadminEmail: string | undefined,
-	session: Pick<Session, 'email' | 'name' | 'picture'>,
+	session: Pick<Session, 'email' | 'name' | 'picture' | 'phone' | 'provider'>,
 	touchLogin = false
 ): Promise<UserRow> {
 	const email = session.email.toLowerCase();
 	const configuredAdmin = superadminEmail?.trim().toLowerCase() || '';
 	const isConfiguredAdmin = !!configuredAdmin && email === configuredAdmin;
 	const now = Date.now();
+	const provider = session.provider ?? 'google';
 
 	const existing = await db
 		.prepare(
-			'SELECT email, name, picture, role, status, note, created_at, approved_at, approved_by, last_login_at FROM users WHERE email = ?'
+			'SELECT email, name, picture, phone, auth_provider, role, status, note, created_at, approved_at, approved_by, last_login_at FROM users WHERE email = ?'
 		)
 		.bind(email)
 		.first<UserRow>();
@@ -145,6 +179,8 @@ export async function ensureUser(
 			email,
 			name: session.name ?? null,
 			picture: session.picture ?? null,
+			phone: session.phone ?? null,
+			auth_provider: provider,
 			role,
 			status,
 			note: null,
@@ -155,10 +191,23 @@ export async function ensureUser(
 		};
 		await db
 			.prepare(
-				`INSERT INTO users (email, name, picture, role, status, note, created_at, approved_at, approved_by, last_login_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+				`INSERT INTO users (email, name, picture, phone, auth_provider, role, status, note, created_at, approved_at, approved_by, last_login_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 			)
-			.bind(row.email, row.name, row.picture, row.role, row.status, row.note, row.created_at, row.approved_at, row.approved_by, row.last_login_at)
+			.bind(
+				row.email,
+				row.name,
+				row.picture,
+				row.phone,
+				row.auth_provider,
+				row.role,
+				row.status,
+				row.note,
+				row.created_at,
+				row.approved_at,
+				row.approved_by,
+				row.last_login_at
+			)
 			.run();
 		return row;
 	}
@@ -171,11 +220,18 @@ export async function ensureUser(
 		return { ...existing, role: 'superadmin', status: 'approved', approved_at: existing.approved_at ?? now, last_login_at: now };
 	}
 
-	if (touchLogin && (now - existing.last_login_at > 5 * 60_000 || existing.name !== (session.name ?? null) || existing.picture !== (session.picture ?? null))) {
+	if (
+		touchLogin &&
+		(now - existing.last_login_at > 5 * 60_000 ||
+			existing.name !== (session.name ?? existing.name) ||
+			existing.picture !== (session.picture ?? existing.picture) ||
+			(session.phone && existing.phone !== session.phone))
+	) {
 		const name = session.name ?? existing.name;
 		const picture = session.picture ?? existing.picture;
-		await db.prepare('UPDATE users SET name = ?, picture = ?, last_login_at = ? WHERE email = ?').bind(name, picture, now, email).run();
-		return { ...existing, name, picture, last_login_at: now };
+		const phone = session.phone ?? existing.phone;
+		await db.prepare('UPDATE users SET name = ?, picture = ?, phone = ?, last_login_at = ? WHERE email = ?').bind(name, picture, phone, now, email).run();
+		return { ...existing, name, picture, phone, last_login_at: now };
 	}
 
 	return existing;

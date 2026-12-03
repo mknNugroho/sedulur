@@ -9,6 +9,7 @@
 	import Shield from '@lucide/svelte/icons/shield';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import LogIn from '@lucide/svelte/icons/log-in';
+	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Languages from '@lucide/svelte/icons/languages';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import { toggleMode, mode } from 'mode-watcher';
@@ -62,7 +63,7 @@
 					<DropdownMenu.Content align="end" class="w-60">
 						<DropdownMenu.Label class="font-normal">
 							<div class="truncate text-sm font-medium">{auth.user.name}</div>
-							<div class="truncate text-xs text-muted-foreground">{auth.user.email}</div>
+							<div class="truncate text-xs text-muted-foreground">{auth.user.phone ?? auth.user.email}</div>
 						</DropdownMenu.Label>
 						<DropdownMenu.Separator />
 						{#if auth.isSuperadmin}
@@ -86,12 +87,22 @@
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="end" class="w-56">
 						{@render menuItems()}
-						{#if auth.config.authConfigured}
+						{#if auth.config.authConfigured || auth.config.waAuthConfigured}
 							<DropdownMenu.Separator />
-							<DropdownMenu.Item onclick={() => auth.login()}><LogIn />{m.login_google()}</DropdownMenu.Item>
+							{#if auth.config.authConfigured}
+								<DropdownMenu.Item onclick={() => auth.login()}><LogIn />{m.login_google()}</DropdownMenu.Item>
+							{/if}
+							{#if auth.config.waAuthConfigured}
+								<DropdownMenu.Item onclick={() => (auth.waDialogOpen = true)}><MessageCircle />{m.login_wa()}</DropdownMenu.Item>
+							{/if}
 						{/if}
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
+				{#if auth.config.waAuthConfigured}
+					<Button size="sm" variant="outline" class="hidden sm:inline-flex" onclick={() => (auth.waDialogOpen = true)}>
+						<MessageCircle />{m.login_wa()}
+					</Button>
+				{/if}
 				{#if auth.config.authConfigured}
 					<Button size="sm" class="hidden sm:inline-flex" onclick={() => auth.login()}>{m.login()}</Button>
 				{/if}
