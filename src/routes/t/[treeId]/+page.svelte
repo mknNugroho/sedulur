@@ -36,6 +36,20 @@
 	let chartMode = $state<'donut' | 'bar'>('donut');
 	const g = $derived(current.graph);
 
+	const domiciles = $derived.by(() => {
+		const counts = new Map<string, number>();
+		for (const p of g.persons.values()) {
+			const d = p.domicile?.trim();
+			if (!d) continue;
+			counts.set(d, (counts.get(d) ?? 0) + 1);
+		}
+		const rows = [...counts.entries()]
+			.map(([name, count]) => ({ name, count }))
+			.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+		const max = rows[0]?.count ?? 1;
+		return { rows, max };
+	});
+
 	const sexSlices = $derived.by(() => {
 		let male = 0;
 		let female = 0;
@@ -263,6 +277,45 @@
 					</Card.Content>
 				</Card.Root>
 			</div>
+			<Card.Root>
+				<Card.Header class="pb-3">
+					<div class="flex items-center justify-between gap-2">
+						<Card.Title class="flex items-center gap-2 text-base">
+							<MapPin class="size-4 text-muted-foreground" />
+							{m.domicile_distribution()}
+						</Card.Title>
+						{#if domiciles.rows.length}
+							<Badge variant="secondary" class="tabular-nums">{domiciles.rows.length}</Badge>
+						{/if}
+					</div>
+					<Card.Description>{m.domicile_distribution_desc()}</Card.Description>
+				</Card.Header>
+				<Card.Content>
+					{#if domiciles.rows.length}
+						<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+							{#each domiciles.rows as row (row.name)}
+								<a
+									href={`/t/${current.id}/people?domicile=${encodeURIComponent(row.name)}`}
+									class="group block rounded-lg border px-3 py-2 transition-colors hover:bg-muted/60"
+								>
+									<div class="flex items-center justify-between gap-2 text-sm">
+										<span class="truncate font-medium group-hover:underline">{row.name}</span>
+										<span class="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">{row.count}</span>
+									</div>
+									<div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+										<div
+											class="h-full rounded-full bg-primary/80 transition-all"
+											style={`width: ${(row.count / domiciles.max) * 100}%`}
+										></div>
+									</div>
+								</a>
+							{/each}
+						</div>
+					{:else}
+						<p class="text-sm text-muted-foreground">{m.domicile_empty()}</p>
+					{/if}
+				</Card.Content>
+			</Card.Root>
 		</section>
 	{/if}
 </div>

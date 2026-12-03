@@ -115,6 +115,14 @@
 		}
 	}
 
+	function waUrl(phone?: string): string | null {
+		if (!phone) return null;
+		const digits = phone.replace(/\D/g, '');
+		if (!digits) return null;
+		const normalized = digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+		return `https://wa.me/${normalized}`;
+	}
+
 	function addRel(k: RelativeKind) {
 		relKind = k;
 		relOpen = true;
@@ -481,8 +489,24 @@
 								{/if}
 							{/if}
 							{#if p.contacts?.phone || p.contacts?.email}
+								{@const wa = waUrl(p.contacts.phone)}
 								<div class="flex flex-wrap gap-2">
 									{#if p.contacts.phone}<Button size="sm" variant="outline" href={`tel:${p.contacts.phone}`}><Phone />{p.contacts.phone}</Button>{/if}
+									{#if wa}
+										<Button
+											size="sm"
+											variant="outline"
+											href={wa}
+											target="_blank"
+											rel="noopener"
+											aria-label={m.chat_wa()}
+											title={m.chat_wa()}
+											class="border-emerald-600/30 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+										>
+											<svg viewBox="0 0 24 24" fill="currentColor" class="size-4 shrink-0" aria-hidden="true"><path d="M12.04 2a9.93 9.93 0 0 0-8.48 15.14L2 22l5-1.31A9.94 9.94 0 1 0 12.04 2Zm5.8 14.08c-.25.7-1.44 1.34-2 1.42-.51.08-1.15.11-1.86-.12-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.29-5.06-4.49-.15-.2-1.21-1.61-1.21-3.07s.76-2.18 1.03-2.48c.27-.3.59-.38.79-.38h.57c.18 0 .43-.07.67.51.25.6.85 2.07.92 2.22.08.15.13.33.03.53-.1.2-.15.33-.3.5-.15.18-.31.4-.45.54-.15.15-.3.31-.13.61.18.3.78 1.29 1.68 2.09 1.15 1.03 2.13 1.35 2.43 1.5.3.15.48.13.66-.08.18-.2.76-.88.96-1.18.2-.3.4-.25.67-.15.28.1 1.75.83 2.05.98.3.15.5.22.58.35.07.12.07.72-.18 1.42Z"/></svg>
+											<span class="hidden sm:inline">{m.chat_wa()}</span>
+										</Button>
+									{/if}
 									{#if p.contacts.email}<Button size="sm" variant="outline" href={`mailto:${p.contacts.email}`}><Mail />{p.contacts.email}</Button>{/if}
 								</div>
 							{/if}

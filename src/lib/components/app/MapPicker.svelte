@@ -117,6 +117,19 @@
 		};
 	});
 
+	$effect(() => {
+		const la = lat;
+		const ln = lng;
+		if (!map || !marker || la === undefined || ln === undefined || !Number.isFinite(la) || !Number.isFinite(ln)) return;
+		const cur = marker.getLngLat();
+		const connected = marker.getElement().isConnected;
+		if (!connected || Math.abs(cur.lat - la) > 1e-6 || Math.abs(cur.lng - ln) > 1e-6) {
+			marker.setLngLat([ln, la]);
+			if (!connected) marker.addTo(map);
+			map.easeTo({ center: [ln, la], zoom: Math.max(map.getZoom(), 15), duration: 400 });
+		}
+	});
+
 	async function locate() {
 		locating = true;
 		try {

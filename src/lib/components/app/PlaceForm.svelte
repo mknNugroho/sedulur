@@ -29,6 +29,8 @@
 	const ADMIN_KEYS = ['village', 'district', 'regency', 'province', 'country'] as const;
 
 	let draft = $state<Place & { adminArea: AdminArea }>({ id: '', name: '', kind: 'other', adminArea: {} });
+	let latText = $state('');
+	let lngText = $state('');
 	let pendingPhotos = $state<Media[]>([]);
 	let resolving = $state(false);
 	let saving = $state(false);
@@ -36,9 +38,56 @@
 	let nameTouched = false;
 	let reverseSeq = 0;
 
+	function syncCoordTexts() {
+		latText = draft.lat !== undefined ? String(draft.lat) : '';
+		lngText = draft.lng !== undefined ? String(draft.lng) : '';
+	}
+
+	function handleLatInput(val: string) {
+		const match = val.trim().match(/^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/);
+		if (match) {
+			const la = Number(match[1]);
+			const ln = Number(match[2]);
+			if (Number.isFinite(la) && Number.isFinite(ln) && la >= -90 && la <= 90 && ln >= -180 && ln <= 180) {
+				latText = match[1];
+				lngText = match[2];
+				draft.lat = la;
+				draft.lng = ln;
+				void fromPin(false);
+				return;
+			}
+		}
+		latText = val;
+		const trimmed = val.trim();
+		if (!trimmed) {
+			draft.lat = undefined;
+			return;
+		}
+		const n = Number(trimmed);
+		if (Number.isFinite(n) && n >= -90 && n <= 90) {
+			draft.lat = n;
+			if (draft.lng !== undefined) void fromPin(false);
+		}
+	}
+
+	function handleLngInput(val: string) {
+		lngText = val;
+		const trimmed = val.trim();
+		if (!trimmed) {
+			draft.lng = undefined;
+			return;
+		}
+		const n = Number(trimmed);
+		if (Number.isFinite(n) && n >= -180 && n <= 180) {
+			draft.lng = n;
+			if (draft.lat !== undefined) void fromPin(false);
+		}
+	}
+
 	function reset() {
 		const base: Place = place ? ($state.snapshot(place) as Place) : { id: newId(), name: '', kind: 'other', ...($state.snapshot(initial) as Partial<Place>) };
 		draft = { ...base, adminArea: { ...(base.adminArea ?? {}) } };
+		syncCoordTexts();
 		pendingPhotos = [];
 		addressTouched = !!draft.address;
 		nameTouched = !!draft.name;
@@ -103,11 +152,47 @@
 					bind:lat={draft.lat}
 					bind:lng={draft.lng}
 					initialQuery={place ? '' : (initial?.name ?? '')}
-					onpick={(_la, _ln, r) => (r ? apply(r, false) : void fromPin())}
+					onpick={(_la, _ln, r) => {
+						syncCoordTexts();
+						if (r) apply(r, false);
+						else void fromPin();
+					}}
 				/>
 			{/if}
 
 			<Field.Group class="gap-4">
+				<div class="space-y-1.5">
+					<div class="grid grid-cols-2 gap-3">
+						<Field.Field>
+							<Field.Label for="pl-lat">{m.latitude()}</Field.Label>
+							<Input
+								id="pl-lat"
+								type="text"
+								inputmode="decimal"
+								value={latText}
+								oninput={(e) => handleLatInput((e.currentTarget as HTMLInputElement).value)}
+								placeholder="-8.309350"
+								autocomplete="off"
+								class="tabular-nums"
+							/>
+						</Field.Field>
+						<Field.Field>
+							<Field.Label for="pl-lng">{m.longitude()}</Field.Label>
+							<Input
+								id="pl-lng"
+								type="text"
+								inputmode="decimal"
+								value={lngText}
+								oninput={(e) => handleLngInput((e.currentTarget as HTMLInputElement).value)}
+								placeholder="111.586208"
+								autocomplete="off"
+								class="tabular-nums"
+							/>
+						</Field.Field>
+					</div>
+					<p class="text-xs text-muted-foreground">{m.coords_paste_hint()}</p>
+				</div>
+
 				<Field.Field>
 					<Field.Label for="pl-name">{m.place_name()}</Field.Label>
 					<Input

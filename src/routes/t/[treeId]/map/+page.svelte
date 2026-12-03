@@ -1,7 +1,9 @@
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
+	import Search from '@lucide/svelte/icons/search';
 	import * as Item from '#lib/components/ui/item/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
+	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Navigation from '@lucide/svelte/icons/navigation';
 	import MapPinned from '@lucide/svelte/icons/map-pinned';
@@ -31,6 +33,7 @@
 	let kinds = $state<string[]>([...PLACE_KINDS]);
 	let selected = $state<string | null>(null);
 	let listOpen = $state(false);
+	let listQuery = $state('');
 	let filtersOpen = $state(false);
 	const g = $derived(current.graph);
 	const pinnedPlaces = $derived(
@@ -39,6 +42,16 @@
 	const matchingPlaces = $derived(
 		pinnedPlaces.filter((p) => kinds.includes(p.kind)).sort((a, b) => a.name.localeCompare(b.name))
 	);
+	const listedPlaces = $derived.by(() => {
+		const q = listQuery.trim().toLowerCase();
+		if (!q) return matchingPlaces;
+		return matchingPlaces.filter(
+			(p) =>
+				p.name.toLowerCase().includes(q) ||
+				(p.address?.toLowerCase().includes(q) ?? false) ||
+				placeKindLabel(p.kind).toLowerCase().includes(q)
+		);
+	});
 	const points = $derived(
 		matchingPlaces.map((p): MapPoint => ({ id: p.id, lat: p.lat!, lng: p.lng!, label: p.name, kind: p.kind }))
 	);
@@ -124,13 +137,30 @@
 		{/if}
 
 		{#if listOpen && matchingPlaces.length}
-			<div class="absolute inset-x-2 top-2 z-10 max-h-[60%] overflow-y-auto rounded-xl border bg-background/95 p-2 shadow-lg backdrop-blur sm:inset-x-auto sm:left-3 sm:w-80">
-				<div class="mb-1 flex items-center justify-between px-2 py-1">
-					<span class="text-xs font-medium text-muted-foreground">{m.place_list()} ({matchingPlaces.length})</span>
+			<div class="absolute inset-x-2 top-2 z-10 flex max-h-[60%] flex-col rounded-xl border bg-background/95 p-2 shadow-lg backdrop-blur sm:inset-x-auto sm:left-3 sm:w-80">
+				<div class="mb-1.5 flex items-center justify-between px-2 py-1">
+					<span class="text-xs font-medium text-muted-foreground">{m.place_list()} ({listedPlaces.length}{#if listQuery.trim()}/{matchingPlaces.length}{/if})</span>
 					<Button size="icon-xs" variant="ghost" aria-label={m.close()} onclick={() => (listOpen = false)}><X /></Button>
 				</div>
-				<ul class="space-y-0.5">
-					{#each matchingPlaces as mp (mp.id)}
+				<div class="mb-2 px-1">
+					<InputGroup.Root class="h-8">
+						<InputGroup.Addon><Search class="size-3.5" /></InputGroup.Addon>
+						<InputGroup.Input
+							type="search"
+							bind:value={listQuery}
+							placeholder={m.search_place()}
+							aria-label={m.search_place()}
+							class="text-sm [&::-webkit-search-cancel-button]:hidden"
+						/>
+						{#if listQuery}
+							<InputGroup.Addon align="inline-end">
+								<InputGroup.Button size="icon-xs" aria-label={m.clear()} onclick={() => (listQuery = '')}><X /></InputGroup.Button>
+							</InputGroup.Addon>
+						{/if}
+					</InputGroup.Root>
+				</div>
+				<ul class="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+					{#each listedPlaces as mp (mp.id)}
 						<li>
 							<button
 								type="button"
@@ -147,6 +177,8 @@
 								</span>
 							</button>
 						</li>
+					{:else}
+						<li class="px-2.5 py-4 text-center text-xs text-muted-foreground">{m.no_results()}</li>
 					{/each}
 				</ul>
 			</div>

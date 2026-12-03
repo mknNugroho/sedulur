@@ -29,6 +29,7 @@
 	let status = $state(page.url.searchParams.get('status') ?? 'all');
 	let sex = $state('all');
 	let region = $state('all');
+	let domicile = $state(page.url.searchParams.get('domicile') ?? 'all');
 	let sort = $state<'name' | 'birth'>('name');
 	let branchOf = $state<string | undefined>();
 	let limit = $state(100);
@@ -36,13 +37,14 @@
 	let filtersOpen = $state(false);
 
 	const activeFilters = $derived(
-		(status !== 'all' ? 1 : 0) + (sex !== 'all' ? 1 : 0) + (region !== 'all' ? 1 : 0) + (branchOf ? 1 : 0)
+		(status !== 'all' ? 1 : 0) + (sex !== 'all' ? 1 : 0) + (region !== 'all' ? 1 : 0) + (domicile !== 'all' ? 1 : 0) + (branchOf ? 1 : 0)
 	);
 	function resetFilters() {
 		query = '';
 		status = 'all';
 		sex = 'all';
 		region = 'all';
+		domicile = 'all';
 		branchOf = undefined;
 	}
 
@@ -50,6 +52,14 @@
 	const regions = $derived.by(() => {
 		const s = new Set<string>();
 		for (const p of g.places.values()) if (p.adminArea?.regency) s.add(p.adminArea.regency);
+		return [...s].sort();
+	});
+	const domiciles = $derived.by(() => {
+		const s = new Set<string>();
+		for (const p of g.persons.values()) {
+			const d = p.domicile?.trim();
+			if (d) s.add(d);
+		}
 		return [...s].sort();
 	});
 	const branch = $derived(branchOf ? new Set([branchOf, ...descendantIds(g, branchOf)]) : null);
@@ -80,6 +90,7 @@
 				const ids = [p.birth?.placeId, p.death?.placeId, p.death?.burialPlaceId];
 				if (!ids.some((id) => id && g.places.get(id)?.adminArea?.regency === region)) return false;
 			}
+			if (domicile !== 'all' && p.domicile?.trim() !== domicile) return false;
 			return true;
 		});
 	});
@@ -188,6 +199,15 @@
 					<Select.Content>
 						<Select.Item value="all">{m.all_regions()}</Select.Item>
 						{#each regions as r (r)}<Select.Item value={r}>{r}</Select.Item>{/each}
+					</Select.Content>
+				</Select.Root>
+			{/if}
+			{#if domiciles.length}
+				<Select.Root type="single" bind:value={domicile}>
+					<Select.Trigger size="sm" class="w-full sm:w-auto">{domicile === 'all' ? m.all_domiciles() : domicile}</Select.Trigger>
+					<Select.Content>
+						<Select.Item value="all">{m.all_domiciles()}</Select.Item>
+						{#each domiciles as d (d)}<Select.Item value={d}>{d}</Select.Item>{/each}
 					</Select.Content>
 				</Select.Root>
 			{/if}
