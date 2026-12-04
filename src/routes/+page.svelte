@@ -41,7 +41,7 @@
 	let treesLoaded = $state(false);
 	$effect(() => {
 		const sub = liveQuery(async () => {
-			const list = await db.trees.orderBy('lastOpenedAt').reverse().toArray();
+			const list = (await db.trees.toArray()).sort((a, b) => (b.lastOpenedAt ?? b.createdAt ?? 0) - (a.lastOpenedAt ?? a.createdAt ?? 0));
 			const entries = await Promise.all(
 				list.map(async (t) => {
 					const [people, places, photos, homeRow] = await Promise.all([
