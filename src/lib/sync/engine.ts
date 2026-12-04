@@ -1,8 +1,7 @@
 import { ulid } from 'ulid';
 import { db, type Op, type SyncRow } from '#lib/db/db.js';
 import { applyRemoteOps, commit, isValidOp, type Change } from '#lib/db/ops.js';
-import type { Tree } from '#lib/model/types.js';
-import type { Permission } from '#lib/drive/drive.js';
+import type { Permission, Tree } from '#lib/model/types.js';
 
 export type Manifest = {
 	format: 'sedulur-tree';

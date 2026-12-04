@@ -111,13 +111,18 @@ export const ENTITY_KINDS: EntityKind[] = ['person', 'family', 'place', 'event',
 
 export type TreeRole = 'owner' | 'writer' | 'reader' | 'local';
 
+export type Permission = {
+	id: string;
+	type: string;
+	role: string;
+	emailAddress?: string;
+	displayName?: string;
+	photoLink?: string;
+};
+
 export type Tree = {
 	id: string;
 	name: string;
-	driveFolderId?: string;
-	changesFolderId?: string;
-	suggestionsFolderId?: string;
-	mediaFolderId?: string;
 	role: TreeRole;
 	ownerEmail?: string;
 	homePersonId?: string;

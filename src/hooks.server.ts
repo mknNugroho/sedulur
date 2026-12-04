@@ -6,12 +6,11 @@ const CSP = [
 	"object-src 'none'",
 	"frame-ancestors 'none'",
 	"form-action 'self'",
-	"script-src 'self' 'unsafe-inline' https://apis.google.com",
+	"script-src 'self' 'unsafe-inline'",
 	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data: blob: https://*.googleusercontent.com https://tiles.openfreemap.org",
-	"connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://tiles.openfreemap.org https://*.openfreemap.org",
-	"worker-src 'self' blob:",
-	'frame-src https://docs.google.com https://accounts.google.com'
+	"connect-src 'self' https://oauth2.googleapis.com https://tiles.openfreemap.org https://*.openfreemap.org",
+	"worker-src 'self' blob:"
 ].join('; ');
 
 export const handle: Handle = async ({ event, resolve }) => {

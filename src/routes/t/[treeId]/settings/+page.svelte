@@ -8,7 +8,6 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Download from '@lucide/svelte/icons/download';
 	import Upload from '@lucide/svelte/icons/upload';
 	import UserPlus from '@lucide/svelte/icons/user-plus';
@@ -25,7 +24,7 @@
 	import { commit, exportRows, type Change } from '#lib/db/ops.js';
 	import { upsert } from '#lib/db/plan.js';
 	import { forgetLocalTree, fullResyncTree, listMembers, removeMember, shareTree, updateManifest, uploadLocalTree } from '#lib/sync/engine.js';
-	import type { Permission } from '#lib/drive/drive.js';
+	import type { Permission } from '#lib/model/types.js';
 	import { exportGedcom, importGedcom } from '#lib/gedcom/gedcom.js';
 	import { CSV_TEMPLATE, importCsv } from '#lib/gedcom/csv.js';
 	import type { TreeData } from '#lib/model/graph.js';
@@ -316,7 +315,7 @@
 		}
 	}
 
-	async function moveToDrive() {
+	async function moveToCloud() {
 		if (!tree) return;
 		try {
 			await uploadLocalTree(tree, auth.user?.email);
@@ -366,12 +365,10 @@
 					<Input bind:value={name} disabled={tree.role === 'reader'} aria-label={m.tree_name()} autocapitalize="words" autocomplete="off" />
 					<Button type="submit" variant="outline" disabled={tree.role === 'reader' || name.trim() === tree.name}>{m.save()}</Button>
 				</form>
-				{#if tree.driveFolderId}
-					<Button variant="link" class="px-0" href={`https://drive.google.com/drive/folders/${tree.driveFolderId}`} target="_blank" rel="noopener"><ExternalLink />{m.open_in_drive()}</Button>
-				{:else if tree.role === 'local' && auth.status === 'signed-in'}
+				{#if tree.role === 'local' && auth.status === 'signed-in'}
 					<div class="rounded-lg border border-dashed p-3 text-sm">
 						<p class="mb-2">{m.local_tree_note()}</p>
-						<Button size="sm" onclick={moveToDrive}><CloudUpload />{m.move_to_drive()}</Button>
+						<Button size="sm" onclick={moveToCloud}><CloudUpload />{m.move_to_drive()}</Button>
 					</div>
 				{:else if tree.role !== 'local'}
 					<div class="flex flex-wrap gap-2">
