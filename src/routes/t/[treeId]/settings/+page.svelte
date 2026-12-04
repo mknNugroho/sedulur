@@ -84,11 +84,52 @@
 	let shareExpiry = $state('168');
 	let creatingShare = $state(false);
 
+	let now = $state(Date.now());
 	$effect(() => {
-		if (tree?.driveFolderId && tree.role === 'owner' && members === null && auth.online) void loadMembers();
+		const hasActiveExpiry =
+			(inviteCodes?.some((i) => !i.revokedAt && i.expiresAt && i.expiresAt > now) ?? false) ||
+			(publicShares?.some((s) => !s.revokedAt && s.expiresAt && s.expiresAt > now) ?? false);
+		if (!hasActiveExpiry) return;
+		const id = setInterval(() => {
+			now = Date.now();
+		}, 1000);
+		return () => clearInterval(id);
+	});
+
+	function formatHms(ms: number): string {
+		const totalSec = Math.max(0, Math.floor(ms / 1000));
+		const h = Math.floor(totalSec / 3600);
+		const min = Math.floor((totalSec % 3600) / 60);
+		const sec = totalSec % 60;
+		return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+	}
+
+	function normalizePhoneClient(raw: string): string | null {
+		let digits = raw.replace(/[^\d]/g, '');
+		if (!digits) return null;
+		if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
+		else if (digits.startsWith('8')) digits = `62${digits}`;
+		if (digits.length < 10 || digits.length > 15) return null;
+		return digits;
+	}
+
+	const parsedInvite = $derived.by(() => {
+		const raw = inviteEmail.trim();
+		if (!raw) return null;
+		if (raw.includes('@')) {
+			const lower = raw.toLowerCase();
+			return { kind: 'email' as const, value: lower, valid: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lower) };
+		}
+		if (/[a-zA-Z]/.test(raw)) return { kind: 'invalid' as const, value: raw, valid: false };
+		const phone = normalizePhoneClient(raw);
+		return phone ? { kind: 'wa' as const, value: phone, valid: true } : { kind: 'invalid' as const, value: raw, valid: false };
+	});
+
+	$effect(() => {
+		if (tree && tree.role === 'owner' && members === null && auth.online) void loadMembers();
 	});
 	$effect(() => {
-		if (tree?.driveFolderId && tree.role === 'owner' && inviteCodes === null && auth.online) void loadInvitesAndShares();
+		if (tree && tree.role === 'owner' && inviteCodes === null && auth.online) void loadInvitesAndShares();
 	});
 
 	async function loadInvitesAndShares() {
@@ -202,15 +243,19 @@
 
 	async function invite(e: SubmitEvent) {
 		e.preventDefault();
-		if (!tree || !inviteEmail.trim()) return;
+		if (!tree || !parsedInvite?.valid) {
+			toast.error(m.invite_invalid_input());
+			return;
+		}
 		inviting = true;
 		try {
-			await shareTree(tree, inviteEmail.trim(), inviteRole, m.invite_message({ name: tree.name, url: location.origin }));
-			toast.success(m.invited({ email: inviteEmail.trim() }));
+			await shareTree(tree, parsedInvite.value, inviteRole, m.invite_message({ name: tree.name, url: location.origin }));
+			toast.success(m.invited({ email: parsedInvite.kind === 'wa' ? `+${parsedInvite.value}` : parsedInvite.value }));
 			inviteEmail = '';
 			await loadMembers();
 		} catch (err) {
-			toast.error(m.invite_failed());
+			const msg = err instanceof Error ? err.message : '';
+			toast.error(msg.includes('cannot_modify_owner') ? m.invite_cannot_owner() : m.invite_failed());
 			console.error(err);
 		} finally {
 			inviting = false;
@@ -346,26 +391,53 @@
 					<Card.Description>{m.members_desc()}</Card.Description>
 				</Card.Header>
 				<Card.Content class="space-y-4">
-					<form onsubmit={invite} class="flex flex-wrap gap-2">
-						<Input type="email" inputmode="email" autocapitalize="none" autocomplete="email" spellcheck="false" enterkeyhint="send" required bind:value={inviteEmail} placeholder="email@gmail.com" class="min-w-48 flex-1" />
-						<Select.Root type="single" bind:value={inviteRole}>
-							<Select.Trigger class="w-36">{inviteRole === 'writer' ? m.role_writer() : m.role_reader()}</Select.Trigger>
-							<Select.Content>
-								<Select.Item value="reader">{m.role_reader()}</Select.Item>
-								<Select.Item value="writer">{m.role_writer()}</Select.Item>
-							</Select.Content>
-						</Select.Root>
-						<Button type="submit" disabled={inviting}><UserPlus />{m.invite()}</Button>
+					<form onsubmit={invite} class="space-y-2">
+						<div class="flex flex-wrap gap-2">
+							<Input
+								type="text"
+								inputmode="text"
+								autocapitalize="none"
+								autocomplete="off"
+								spellcheck="false"
+								enterkeyhint="send"
+								required
+								bind:value={inviteEmail}
+								placeholder={m.invite_identifier_ph()}
+								class="min-w-48 flex-1"
+							/>
+							<Select.Root type="single" bind:value={inviteRole}>
+								<Select.Trigger class="w-36">{inviteRole === 'writer' ? m.role_writer() : m.role_reader()}</Select.Trigger>
+								<Select.Content>
+									<Select.Item value="reader">{m.role_reader()}</Select.Item>
+									<Select.Item value="writer">{m.role_writer()}</Select.Item>
+								</Select.Content>
+							</Select.Root>
+							<Button type="submit" disabled={inviting || !parsedInvite?.valid}><UserPlus />{m.invite()}</Button>
+						</div>
+						{#if parsedInvite}
+							{#if parsedInvite.kind === 'email' && parsedInvite.valid}
+								<p class="text-xs text-emerald-600 dark:text-emerald-400">{m.invite_detected_email({ value: parsedInvite.value })}</p>
+							{:else if parsedInvite.kind === 'wa'}
+								<p class="text-xs text-emerald-600 dark:text-emerald-400 tabular-nums">{m.invite_detected_wa({ value: parsedInvite.value })}</p>
+							{:else if inviteEmail.trim().length >= 3}
+								<p class="text-xs text-destructive">{m.invite_invalid_input()}</p>
+							{/if}
+						{/if}
 					</form>
-					<p class="text-xs text-muted-foreground">{m.role_help()}</p>
+					<div class="space-y-1 text-xs text-muted-foreground">
+						<p>{m.invite_wa_hint()}</p>
+						<p>{m.role_help()}</p>
+					</div>
 					<Item.Group class="gap-1">
 						{#each members ?? [] as p (p.id)}
+							{@const isWa = p.emailAddress?.startsWith('wa:')}
 							<Item.Root size="sm" variant="outline">
 								<Item.Content>
 									<Item.Title>{p.displayName ?? p.emailAddress ?? p.type}</Item.Title>
-									<Item.Description>{p.emailAddress}</Item.Description>
+									<Item.Description>{isWa ? `+${p.emailAddress?.slice(3)}` : p.emailAddress}</Item.Description>
 								</Item.Content>
 								<Item.Actions>
+									{#if isWa}<Badge variant="outline">WhatsApp</Badge>{/if}
 									<Badge variant="secondary">{roleLabel(p.role)}</Badge>
 									{#if p.role !== 'owner'}<Button size="sm" variant="ghost" onclick={() => kick(p)}>{m.remove()}</Button>{/if}
 								</Item.Actions>
@@ -402,13 +474,13 @@
 					{#if inviteCodes?.length}
 						<Item.Group class="gap-1.5">
 							{#each inviteCodes as inv (inv.code)}
-								{@const expired = !!inv.expiresAt && inv.expiresAt < Date.now()}
+								{@const expired = !!inv.expiresAt && inv.expiresAt <= now}
 								<Item.Root size="sm" variant="outline">
 									<Item.Content>
 										<Item.Title class="font-mono tracking-wider">{inv.code}</Item.Title>
 										<Item.Description>
 											{roleLabel(inv.role)}
-											{#if inv.expiresAt} · {relativeTime(inv.expiresAt)}{/if}
+											{#if inv.expiresAt && !inv.revokedAt && !expired} · <span class="tabular-nums">{m.expires_in({ time: formatHms(inv.expiresAt - now) })}</span>{/if}
 										</Item.Description>
 									</Item.Content>
 									<Item.Actions>
@@ -469,14 +541,14 @@
 					{#if publicShares?.length}
 						<Item.Group class="gap-1.5">
 							{#each publicShares as sh (sh.token)}
-								{@const expired = !!sh.expiresAt && sh.expiresAt < Date.now()}
+								{@const expired = !!sh.expiresAt && sh.expiresAt <= now}
 								<Item.Root size="sm" variant="outline">
 									<Item.Content>
 										<Item.Title class="truncate font-mono text-xs">/s/{sh.token}</Item.Title>
 										<Item.Description>
 											{m.views_count({ n: sh.viewCount })}
 											{#if sh.accessCode} · {m.otp_code()}: {sh.accessCode}{/if}
-											{#if sh.expiresAt} · {relativeTime(sh.expiresAt)}{/if}
+											{#if sh.expiresAt && !sh.revokedAt && !expired} · <span class="tabular-nums">{m.expires_in({ time: formatHms(sh.expiresAt - now) })}</span>{/if}
 										</Item.Description>
 									</Item.Content>
 									<Item.Actions>
