@@ -34,11 +34,15 @@ class TreeState {
 		this.id = id;
 		this.loaded = false;
 		this.missing = false;
+		let touched = false;
 		this.subs.push(
 			liveQuery(() => db.trees.get(id)).subscribe((t) => {
 				this.tree = t ?? null;
 				this.missing = !t;
-				if (t) void db.trees.update(id, { lastOpenedAt: Date.now() });
+				if (t && !touched) {
+					touched = true;
+					void db.trees.update(id, { lastOpenedAt: Date.now() });
+				}
 			})
 		);
 		this.subs.push(
